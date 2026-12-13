@@ -6,7 +6,8 @@
   if(!canvas||!port||!stage)return;
   const instrument=port.closest('.in-instrument')||port,motion=matchMedia('(prefers-reduced-motion: reduce)');
   const state={zoom:1,wind:false,speed:50};
-  const windToggle=$('wind-toggle'),windSpeed=$('wind-speed'),windSetting=$('wind-setting');
+  const windToggle=$('wind-toggle'),windSpeed=$('wind-speed');
+  const windDirection=$('wind-direction'),windAmount=$('wind-amount');
   const operationStatus=$('wind-operation-state');
   const feedback=$('rotor-feedback'),response=$('rotor-response'),direction=$('rotor-direction'),torque=$('rotor-torque');
   const cameraButtons=['left','right','near','far'];
@@ -34,7 +35,8 @@
       windSpeed.style.setProperty('--wind-a',Math.min(50,(state.speed+100)/2)+'%');
       windSpeed.style.setProperty('--wind-b',Math.max(50,(state.speed+100)/2)+'%');
     }
-    if(windSetting)windSetting.textContent=state.speed===0?'Still air':(state.speed>0?'Right':'Left')+' · '+(state.speed>0?'+':'−')+Math.abs(state.speed)+'% scale';
+    if(windDirection)windDirection.textContent=state.speed===0?'Still':state.speed>0?'Right':'Left';
+    if(windAmount)windAmount.textContent=(state.speed===0?'':state.speed>0?'+':'−')+Math.abs(state.speed)+'%';
     if(feedback)feedback.hidden=mode!=='webgl';
     updateMotionUI(engine?.motionState());
     if(operationStatus){
@@ -44,11 +46,18 @@
       else if(motion.matches)text='Continuous motion is disabled by your reduced-motion setting.';
       else if(state.wind)text=state.speed===0?'Wind is on · still air.':'Wind is on · flowing '+(state.speed>0?'right':'left')+'.';
       else if(notice)text=notice;
+      // The switch and signed readout already show routine changes visually.
+      operationStatus.dataset.notice=String(mode!=='webgl'||motion.matches||Boolean(notice));
       if(operationStatus.textContent!==text)operationStatus.textContent=text;
     }
   }
   function updateMotionUI(snapshot){
-    const put=(element,text)=>{if(element&&element.textContent!==text)element.textContent=text};
+    const put=(element,text)=>{
+      if(element&&element.dataset.state!==text){
+        element.textContent=text;
+        element.dataset.state=text;
+      }
+    };
     put(response,snapshot?.mode||'Stopped');
     put(direction,snapshot?.direction||'Stopped');
     put(torque,!snapshot||Math.abs(snapshot.torque)<.002?'Balanced':snapshot.torque>0?'Counterclockwise':'Clockwise');
@@ -125,6 +134,98 @@
     try{const r=await fetch('./assets/model/magspin-head.glb');if(!r.ok)throw Error(String(r.status));return await r.arrayBuffer()}catch{return offline()}
   }
 
+  // Tall softboxes give the cylindrical parts continuous highlights. Bake them
+  // once into the reflection map; no extra objects or passes in the live scene.
+  function studioReflections(T,renderer){
+    const studio=new T.Scene(),pmrem=new T.PMREMGenerator(renderer);
+    const panel=new T.BufferGeometry();
+    panel.setAttribute('position',new T.Float32BufferAttribute([
+      -.5,-.5,0, .5,-.5,0, .5,.5,0, -.5,.5,0
+    ],3));
+    // Feather the lower end of the strip lights so the reflections taper
+    // along the cylinder instead of reading as extra rotation markers.
+    panel.setAttribute('color',new T.Float32BufferAttribute([
+      .14,.14,.14, .14,.14,.14, 1.6,1.6,1.6, 1.6,1.6,1.6
+    ],3));
+    panel.setIndex([0,1,2,0,2,3]);
+    function softbox(angle,y,width,height,power,tint){
+      const material=new T.MeshBasicMaterial({color:tint,vertexColors:true,side:T.DoubleSide,toneMapped:false});
+      material.color.multiplyScalar(power);
+      const lamp=new T.Mesh(panel,material);
+      const azimuth=angle*Math.PI/180;
+      lamp.position.set(10*Math.cos(azimuth),y,10*Math.sin(azimuth));
+      lamp.lookAt(0,y,0);
+      lamp.scale.set(width,height,1);
+      studio.add(lamp);
+    }
+    softbox(78,0,8,18,4.1,0xfffaf4);
+    softbox(124,-1,1.4,23,9,0xffffff);
+    softbox(-37,0,5,20,1.7,0xd6edff);
+    softbox(-121,-2,2.5,19,10,0xdcfff7);
+    softbox(161,5,11,10,1.8,0xf2f6ff);
+    softbox(207,5,2,11,3.2,0xfffcf7);
+    const env=pmrem.fromScene(studio,.035);
+    studio.children.forEach(lamp=>lamp.material.dispose());
+    panel.dispose();pmrem.dispose();
+    return env.texture;
+  }
+
+  // A continuous, part-local brushed finish. Fade the grain when a pixel
+  // spans several grooves, including at glancing angles and at low zoom.
+  const grainGLSL=`
+    float grain(float axis) {
+      float x = axis * 830.0;
+      vec2 p = fract((floor(x) + vec2(0., 1.)) * .1031);
+      p *= p + 33.33;
+      vec2 stripe = fract(2.0 * p * p) - .5;
+      float shade = mix(stripe.x, stripe.y, smoothstep(0., 1., fract(x)));
+      return shade * (1.0 - smoothstep(.7, 2.3, fwidth(x)));
+    }
+  `;
+  // Shade the existing plate, drive and bearing edges in part coordinates.
+  // Only side-wall normals bend towards the light; the CAD outline is unchanged.
+  function machinedMetal(shader,ends,axes){
+    shader.uniforms.metalEnds={value:ends};
+    if(axes)shader.uniforms.plateAxes={value:axes};
+    shader.vertexShader=shader.vertexShader.replace('#include <common>',
+      '#include <common>\nvarying vec4 metalPoint;').replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nmetalPoint = vec4(position, abs(normal.y));');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+        varying vec4 metalPoint;
+        uniform vec2 metalEnds;
+        ${axes?'uniform vec3 plateAxes[4];':''}
+        ${grainGLSL}`)
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        float satin = grain(${axes?'dot(metalPoint.xyz, vec3(.83, .42, .56))':'metalPoint.y'});
+        vec2 gaps = vec2(metalPoint.y - metalEnds.x, metalEnds.y - metalPoint.y);
+        float edge = min(gaps.x, gaps.y);
+        float sideWall = 1. - smoothstep(.15, .72, metalPoint.w);
+        float bevel = sideWall * (1. - smoothstep(0., .0012 + min(.001, fwidth(edge)), edge));
+        roughnessFactor += satin * .07 - .085 * bevel;
+        diffuseColor.rgb *= 1.0 + satin * .10;
+      `)
+      .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+        // All of the assembly's local vertical axes remain parallel to world Y.
+        normal = normalize(normal + viewMatrix[1].xyz * sign(gaps.x - gaps.y) * bevel * .85);
+      `)
+      .replace('#include <opaque_fragment>',`
+        float grazing = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
+        outgoingLight += vec3(.26, .32, .34) * bevel * (.25 + grazing * grazing);
+        ${axes?`
+        // Local occlusion falls off from the four CAD shaft centres.
+        float gap = 1.;
+        for (int i = 0; i < 4; i++) {
+          gap = min(gap, distance(metalPoint.xz, plateAxes[i].xz));
+        }
+        outgoingLight *= mix(.33, 1., smoothstep(.004, .015, gap));
+        `:`
+        // The upper shoulder of the motor and bearing housings meets the carrier.
+        outgoingLight *= 1. - .52 * sideWall * (1. - smoothstep(0., .008, gaps.y));
+        `}
+        #include <opaque_fragment>
+      `);
+  }
+
   async function start(){
     const T=window.MagnusThree;if(!T||!window.MagSpinAirflow||!window.MagSpinDynamics)throw Error('3D engine unavailable');
     const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
@@ -134,12 +235,11 @@
     renderer.shadowMap.type=1; // Three.js PCF filtering; radius softens the single key-light shadow map.
     renderer.shadowMap.autoUpdate=false;
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.02,80);
-    const pmrem=new T.PMREMGenerator(renderer),room=new T.RoomEnvironment(),env=pmrem.fromScene(room,.055);
-    scene.environment=env.texture;scene.environmentIntensity=.38;room.dispose();pmrem.dispose();
-    scene.add(new T.HemisphereLight(0xf5faf7,0x46534c,.32));
+    scene.environment=studioReflections(T,renderer);
+    scene.add(new T.HemisphereLight(0xfffdf9,0x526864,.58));
     function light(color,power){const l=new T.DirectionalLight(color,power);scene.add(l,l.target);return l}
-    const key=light(0xfff5e9,3.1),fill=light(0xe4eff5,.6),rim=light(0xeaf8f2,1.1);
-    key.castShadow=true;key.shadow.intensity=.58;key.shadow.radius=2.6;
+    const key=light(0xfff5e9,3.15),fill=light(0xe4eff5,.58),rim=light(0xeaf8f2,2.6);
+    key.castShadow=true;key.shadow.intensity=.78;key.shadow.radius=3.2;
     const orbit=new T.OrbitControls(camera,canvas);
     orbit.enableZoom=false;orbit.enablePan=false;orbit.enableDamping=false;
     orbit.rotateSpeed=.72;orbit.minPolarAngle=.08;orbit.maxPolarAngle=Math.PI*.92;
@@ -153,9 +253,19 @@
     if(dead){renderer.dispose();return}
     scene.add(gltf.scene);gltf.scene.updateMatrixWorld(true);
     const parts=[];
+    // Runtime finishes only; preserve the supplied mesh and witness marks.
+    const finishes={
+      ceramic:[.75,.32],graphite:[.48,.46],titanium:[.78,.36],
+      nickel:[.75,.31],silver:[.74,.34],copper:[.73,.27],steel:[.75,.31]
+    };
     gltf.scene.traverse(node=>{
       if(!node.isMesh||!Array.isArray(node.userData.explode))return;
       const box=new T.Box3().setFromObject(node);if(box.isEmpty())return;
+      const surface=node.userData.materialKey,finish=finishes[surface];
+      if(finish)[node.material.metalness,node.material.roughness]=finish;
+      if(surface==='graphite')node.material.color.setHex(0x37444d);
+      if(surface==='ceramic')node.material.color.setHex(0x29afaa);
+      if(surface==='titanium')node.material.color.setHex(0x9baeb6);
       node.castShadow=true;node.receiveShadow=true;
       parts.push({node,box,kind:node.userData.kind,carried:false});
     });
@@ -175,9 +285,13 @@
       const material=part.node.material.clone();
       material.onBeforeCompile=shader=>{
         shader.uniforms.cylinderCenter={value:new T.Vector3(center.x,0,center.z)};
+        shader.uniforms.cylinderEnds={value:[part.box.min.y,part.box.max.y]};
+        // Broaden the studio reflections across the circumferential brush lines.
+        shader.uniforms.anisotropyVector={value:[.22,0]};
+        shader.fragmentShader='#define USE_ANISOTROPY\n'+shader.fragmentShader;
         shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 cylinderCenter;\nvarying vec3 cylinderSurface;\nvarying float cylinderSide;');
         shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncylinderSurface = position - cylinderCenter;\ncylinderSide = 1.0 - smoothstep(0.2, 0.65, abs(normal.y));');
-        shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 cylinderSurface;\nvarying float cylinderSide;');
+        shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform vec2 cylinderEnds;\nvarying vec3 cylinderSurface;\nvarying float cylinderSide;\n'+grainGLSL);
         shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
           vec2 surfaceDirection = normalize(cylinderSurface.xz + vec2(0.000001));
           float lightMark = smoothstep(0.974, 0.993, surfaceDirection.x);
@@ -185,12 +299,47 @@
           float fineMark = smoothstep(0.993, 0.999, dot(surfaceDirection, vec2(-0.5885, -0.8085)));
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.32, darkMark * cylinderSide * 0.75);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.91, 0.86), (lightMark * 0.8 + fineMark * 0.45) * cylinderSide);
+          // Contact shade where the end plates meet the cylinder wall.
+          float endGap = max(0., min(cylinderSurface.y - cylinderEnds.x, cylinderEnds.y - cylinderSurface.y));
+          diffuseColor.rgb *= 1.0 - .16 * cylinderSide * (1.0 - smoothstep(0., .046, endGap));
+        `);
+        shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+          // Nested cuts in part space, each filtered by its own pixel footprint.
+          float cut = cylinderSurface.y + dot(cylinderSurface.xz, vec2(.007, -.004));
+          float brush = (.57 * grain(cut * .61) + .76 * grain(cut * 1.38)) * cylinderSide;
+          roughnessFactor += brush * .068;
+          diffuseColor.rgb *= 1.0 + brush * .085;
+        `).replace('#include <normal_fragment_begin>',`
+          // The CAD has no UVs. Supply an axial tangent frame instead of Three's
+          // UV-derived frame; keep its anisotropic lighting and environment BRDF.
+          #undef USE_ANISOTROPY
+          #include <normal_fragment_begin>
+          #define USE_ANISOTROPY
+          vec3 shaftAxis = viewMatrix[1].xyz;
+          normal = normalize(normal + shaftAxis * (.045 * brush));
+          vec3 axial = abs(dot(normal, shaftAxis)) < .96 ? shaftAxis : viewMatrix[0].xyz;
+          vec3 around = normalize(cross(normal, axial));
+          mat3 tbn = mat3(cross(around, normal), around, normal);
+        `).replace('#include <opaque_fragment>',`
+          // Both the satin reflection and the base color darken under the lip.
+          outgoingLight *= 1. - cylinderSide * (.55 * exp(-endGap * 320.) + .18 * exp(-endGap * 75.));
+          #include <opaque_fragment>
         `);
       };
-      material.customProgramCacheKey=()=>'magspin-cylinder-witness-marks-v1';
+      material.customProgramCacheKey=()=>'magspin-cylinder-satin-v5';
       part.node.material=material;
       return {pivot,center,assembly:part.node.userData.rotorAssembly};
     });
+    const plateAxes=[shaftCenter,...spins.map(spin=>spin.center)];
+    for(const {node,box} of parts){
+      const plate=node.userData.materialKey==='titanium';
+      if(!plate&&!['nickel','steel','silver'].includes(node.userData.materialKey))continue;
+      // Separate per-part bounds, but share one compiled program per finish.
+      const material=node.material.clone(),ends=[box.min.y,box.max.y];
+      material.onBeforeCompile=shader=>machinedMetal(shader,ends,plate?plateAxes:null);
+      material.customProgramCacheKey=()=>plate?'magspin-plate-v3':'magspin-drive-v3';
+      node.material=material;
+    }
     const mainDrive=new Set(['drive-16-belt-pulley','drive-37-transmission-part','drive-38-belt-pulley','drive-39-belt-pulley']);
     for(const part of parts){
       const node=part.node,assembly=node.userData.rotorAssembly;
@@ -251,7 +400,13 @@
     function fit(){
       if(dead)return;
       const w=port.clientWidth,h=port.clientHeight;if(!w||!h)return;
-      if(w!==width||h!==height){width=w;height=h;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.8));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+      if(w!==width||h!==height){
+        width=w;height=h;
+        // Slightly supersample 1x screens, with a pixel budget for the uplift.
+        const detail=Math.min(1.35,Math.sqrt(1000000/(w*h)));
+        renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio||1,detail),1.8));
+        renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+      }
       if(resetDirection){dir.copy(original);resetDirection=false}else dir.copy(camera.position).sub(orbit.target).normalize();
       right.crossVectors(up,dir).normalize();vertical.crossVectors(dir,right).normalize();
       const slope=Math.tan(camera.fov*Math.PI/360),horizontal=slope*camera.aspect;

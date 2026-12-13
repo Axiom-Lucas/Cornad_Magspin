@@ -13,6 +13,8 @@ const rawData = dataTag[1], production = JSON.parse(rawData);
 const canvasTags = [...html.matchAll(/<canvas\b[^>]*\bclass="simulation-chart"[^>]*>/g)].map(match => match[0]);
 const attribute = (tag, name) => tag.match(new RegExp('\\b' + name + '="([^"]*)"'))?.[1];
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} differs from ${expected}`);
+const palette = ['#226eac', '#cc561f', '#21835d'];
+const fontSize = font => Number(font.match(/([\d.]+)px/)?.[1]);
 
 class Events {
   constructor() { this.listeners = new Map(); }
@@ -22,7 +24,10 @@ class Events {
   }
   removeEventListener(type, fn) { this.listeners.get(type)?.delete(fn); }
   fire(type, values = {}) {
-    for (const fn of [...(this.listeners.get(type) || [])]) fn({ type, target: this, ...values });
+    const event = { type, target: this, currentTarget: this, defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; }, ...values };
+    for (const fn of [...(this.listeners.get(type) || [])]) fn.call(this, event);
+    return event;
   }
   get listenerCount() { return [...this.listeners.values()].reduce((sum, list) => sum + list.size, 0); }
 }
@@ -38,6 +43,19 @@ class Element extends Events {
   }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
+  removeAttribute(name) { this.attributes.delete(name); }
+  focus() {
+    if (this.disabled || this.ownerDocument.activeElement === this) return;
+    this.ownerDocument.activeElement?.blur();
+    this.ownerDocument.activeElement = this;
+    this.fire('focus');
+  }
+  select() { this.selectionStart = 0; this.selectionEnd = this.value.length; }
+  blur() {
+    if (this.ownerDocument.activeElement !== this) return;
+    this.ownerDocument.activeElement = null;
+    this.fire('blur');
+  }
   appendChild(child) { this.children.push(child); child.parentElement = this; return child; }
   querySelector() { return null; }
   closest(selector) { return this.parentElement?.selector === selector ? this.parentElement : this.parentElement?.closest(selector) || null; }
@@ -46,8 +64,14 @@ class Element extends Events {
 function timeline(options = {}) {
   const trace = { lookups: [], rootLookups: [], parses: 0, serial: 0, painted: [] };
   const document = new Events(), window = new Events();
+  const size = { width: options.width ?? 400, height: options.height ?? 240 };
+  window.devicePixelRatio = options.dpr ?? 2;
   const root = new Element('section', 'simulations');
   const slider = new Element('input', 'simulation-time');
+  const entry = new Element('input', 'simulation-time-entry');
+  slider.ownerDocument = entry.ownerDocument = document;
+  entry.disabled = true;
+  const note = new Element('p', 'simulation-time-note');
   const output = new Element('output', 'simulation-time-output');
   const status = new Element('p', 'simulation-time-status');
   const script = new Element('script', 'simulation-data');
@@ -56,7 +80,7 @@ function timeline(options = {}) {
   script.type = 'application/json';
   script.textContent = options.raw ?? (data ? JSON.stringify(data) : rawData);
   slider.value = String(options.value ?? 0);
-  const ids = { 'simulation-time': slider, 'simulation-time-output': output, 'simulation-time-status': status, 'simulation-data': script };
+  const ids = Object.fromEntries([slider, entry, note, output, status, script].map(element => [element.id, element]));
   root.querySelector = selector => { trace.rootLookups.push(selector); return options.missing === selector ? null : ids[selector.slice(1)] || null; };
   const canvases = [], frames = [], errors = [], fallbacks = [];
 
@@ -65,17 +89,22 @@ function timeline(options = {}) {
     const frame = new Element('div'); frame.selector = '.simulation-frame';
     const canvas = new Element('canvas');
     canvas.width = Number(attribute(tag, 'width')); canvas.height = Number(attribute(tag, 'height'));
+    canvas.getBoundingClientRect = () => ({ ...size });
     canvas.dataset.scenario = attribute(tag, 'data-scenario'); canvas.dataset.series = attribute(tag, 'data-series');
     canvas.setAttribute('aria-label', attribute(tag, 'aria-label'));
     const fallback = new Element('img'), error = new Element('p'); error.hidden = true;
     card.querySelector = selector => selector === '.simulation-chart-error' ? error : null;
     root.appendChild(card); card.appendChild(frame); frame.appendChild(fallback); frame.appendChild(canvas); card.appendChild(error);
     const context = {
-      paths: [], labels: [], dots: [], boxes: [], stack: [], currentPath: [], frames: 0,
+      paths: [], labels: [], dots: [], boxes: [], stack: [], currentPath: [], dash: [], frames: 0,
+      matrix: [1, 0, 0, 1, 0, 0],
+      setTransform(...matrix) { this.matrix = matrix; },
+      measureText(text) { return { width: String(text).length * fontSize(this.font) * .53 }; },
       isContextLost: () => Boolean(canvas.contextLost),
       fillRect(x, y, width, height) {
         if (canvas.failDraw) throw new Error('Canvas failed.');
-        if (x === 0 && y === 0 && width === canvas.width && height === canvas.height) {
+        if (x === 0 && y === 0 && Math.round(width * this.matrix[0]) === canvas.width &&
+            Math.round(height * this.matrix[3]) === canvas.height) {
           this.paths = []; this.labels = []; this.dots = []; this.boxes = []; this.frames++;
           trace.painted.push({ canvas: canvases.indexOf(canvas), serial: trace.serial });
         }
@@ -84,11 +113,16 @@ function timeline(options = {}) {
       beginPath() { this.currentPath = []; },
       moveTo(x, y) { this.currentPath.push([x, y]); },
       lineTo(x, y) { this.currentPath.push([x, y]); },
-      stroke() { this.paths.push({ color: this.strokeStyle, width: this.lineWidth, points: this.currentPath.slice() }); },
+      setLineDash(dash) { this.dash = [...dash]; },
+      stroke() { this.paths.push({ color: this.strokeStyle, width: this.lineWidth, join: this.lineJoin, dash: this.dash, points: this.currentPath.slice() }); },
       arc(x, y, radius) { this.dots.push({ x, y, radius, color: this.fillStyle }); },
       fill() {},
-      fillText(text, x, y) { this.labels.push({ text, x, y, font: this.font, align: this.textAlign }); },
-      save() { this.stack.push({ font: this.font, textAlign: this.textAlign, fillStyle: this.fillStyle }); },
+      fillText(text, x, y) { this.labels.push({ text: String(text), x, y, font: this.font, align: this.textAlign }); },
+      save() {
+        this.stack.push({ font: this.font, textAlign: this.textAlign, fillStyle: this.fillStyle, strokeStyle: this.strokeStyle,
+          lineWidth: this.lineWidth, lineCap: this.lineCap, lineJoin: this.lineJoin, globalAlpha: this.globalAlpha,
+          dash: this.dash, matrix: this.matrix });
+      },
       restore() { Object.assign(this, this.stack.pop()); },
       translate() {}, rotate() {}
     };
@@ -115,14 +149,25 @@ function timeline(options = {}) {
     JSON: { parse(text) { trace.parses++; return JSON.parse(text); } } };
   vm.runInContext(source, vm.createContext(sandbox), { filename: 'simulation-timeline.js' });
   return {
-    trace, root, slider, output, status, document, window, canvases, frames, errors, fallbacks,
+    trace, root, slider, entry, output, status, document, window, canvases, frames, errors, fallbacks,
     input(value) { trace.serial++; slider.value = String(value); slider.fire('input'); },
+    resize(width, height, dpr) {
+      trace.serial++;
+      Object.assign(size, { width, height });
+      window.devicePixelRatio = dpr;
+      window.fire('resize');
+    },
+    edit(value) { entry.focus(); entry.value = value; entry.fire('input'); },
+    press(key) { return entry.fire('keydown', { key }); },
     assertFallbacks() { frames.forEach((frame, index) => assert.ok(frame.children.includes(fallbacks[index]))); }
   };
 }
 
 function assertReady(h, time) {
   assert.equal(h.slider.disabled, false);
+  assert.equal(h.entry.disabled, false);
+  assert.equal(h.entry.value, String(time));
+  assert.notEqual(h.entry.getAttribute('aria-invalid'), 'true');
   assert.equal(h.slider.value, String(time)); assert.equal(h.output.value, time + ' s');
   assert.equal(h.output.textContent, time + ' s');
   assert.equal(h.slider.getAttribute('aria-valuetext'), time + ' seconds');
@@ -138,31 +183,66 @@ function assertReady(h, time) {
   h.assertFallbacks();
 }
 
-const curves = canvas => canvas.context.paths.filter(line => line.width === 2.4 && line.points.length !== 2 ||
-  line.width === 2.4 && line.points.length === 2 && line.points[0][0] === 115);
+function verifyResolution(canvas, density) {
+  const { width, height } = canvas.getBoundingClientRect();
+  assert.equal(canvas.width, Math.round(width * density));
+  assert.equal(canvas.height, Math.round(height * density));
+  const [sx, skewY, skewX, sy, dx, dy] = canvas.context.matrix;
+  close(sx * width, canvas.width);
+  close(sy * height, canvas.height);
+  assert.deepEqual([skewY, skewX, dx, dy], [0, 0, 0, 0]);
+}
+
+const curves = canvas => canvas.context.paths.filter(line => palette.includes(line.color) && line.points.length);
 
 function verifyCoordinates(canvas, index) {
   const context = canvas.context;
-  const ticks = context.labels.filter(label => label.align === 'right').map(label => ({ value: Number(label.text), y: label.y }));
-  const low = ticks.find(tick => tick.y === 470), high = ticks.find(tick => tick.y === 27);
-  assert.ok(low && high, 'Real data must have a bounded, labelled y axis.');
+  const { width, height } = canvas.getBoundingClientRect();
+  // Recover each rendered scale from its labels, independently of the chart's layout function.
+  const ticks = align => context.labels.filter(label => label.align === align)
+    .map(label => ({ ...label, value: Number(label.text.replace('−', '-')) }))
+    .filter(tick => Number.isFinite(tick.value)).sort((a, b) => a.value - b.value);
+  const xTicks = ticks('center'), yTicks = ticks('right');
+  assert.ok(xTicks.length >= 3 && yTicks.length >= 3, 'Both axes must remain labelled on narrow cards.');
+  assert.equal(xTicks[0].value, 0); assert.equal(xTicks.at(-1).value, 100);
+  const left = xTicks[0].x, right = xTicks.at(-1).x;
+  const low = yTicks[0], high = yTicks.at(-1);
+  assert.ok(0 < left && left < right && right < width);
+  assert.ok(0 < high.y && high.y < low.y && low.y < height);
+  assert.ok(low.value < 0 && high.value > 0);
+  const xAt = time => left + time / 100 * (right - left);
+  const yAt = value => low.y - (value - low.value) / (high.value - low.value) * (low.y - high.y);
+  xTicks.forEach(tick => close(tick.x, xAt(tick.value)));
+  yTicks.forEach(tick => close(tick.y, yAt(tick.value)));
   const values = production.scenarios[canvas.dataset.scenario];
   const lines = canvas.dataset.series === 'energy' ? [values.energy.baseline, values.energy.magnus] : [values.torques[Number(canvas.dataset.series.slice(-1)) - 1]];
   const paths = curves(canvas);
   assert.equal(paths.length, lines.length);
+  const guides = context.paths.filter(path => path.dash.length && path.points.length === 2 && path.points[0][0] === path.points[1][0]);
+  assert.equal(guides.length, 1, 'Each plot has one time indicator distinct from the grid.');
+  close(guides[0].points[0][0], xAt(production.time[index]));
+  close(guides[0].points[0][1], high.y);
+  close(guides[0].points[1][1], low.y);
+  assert.equal(context.dots.length, lines.length);
   lines.forEach((series, line) => {
+    assert.deepEqual(paths[line].dash, [], 'The cursor style must not affect the curves.');
+    assert.equal(paths[line].join, 'round');
+    assert.ok(paths[line].width >= 1, 'Curves must remain at least one CSS pixel wide.');
     assert.equal(paths[line].points.length, index + 1);
     for (let sample = 0; sample <= index; sample++) {
       const [x, y] = paths[line].points[sample];
-      close(x, 115 + production.time[sample] / 100 * 806);
-      close(y, 470 - (series[sample] - low.value) / (high.value - low.value) * 443);
+      close(x, xAt(production.time[sample]));
+      close(y, yAt(series[sample]));
     }
     close(context.dots[line].x, paths[line].points[index][0]);
     close(context.dots[line].y, paths[line].points[index][1]);
+    assert.equal(context.dots[line].color, paths[line].color);
+    assert.ok(context.dots[line].radius >= 1.75, 'Highlight the current sample, including the initial torque, in CSS pixels.');
   });
 }
 
 function assertFailed(h) {
+  assert.equal(h.entry.disabled, true);
   assert.equal(h.slider.disabled, true); assert.equal(h.root.getAttribute('aria-busy'), 'false');
   assert.match(h.status.textContent, /unavailable.*original starting charts/i);
   assert.ok(h.errors.every(error => !error.hidden && /simulation data/i.test(error.textContent)));
@@ -176,6 +256,11 @@ test('production HTML has one enabled seconds range, eight real chart mappings a
   assert.equal(ranges.length, 1);
   for (const [name, value] of Object.entries({ min: '0', max: '100', step: '0.05', value: '0' })) assert.equal(attribute(ranges[0][0], name), value);
   assert.doesNotMatch(ranges[0][0], /\bdisabled\b/);
+  const editors = html.match(/<input\b[^>]*\bid="simulation-time-entry"[^>]*>/g) || [];
+  assert.equal(editors.length, 1);
+  assert.equal(attribute(editors[0], 'type'), 'text');
+  assert.equal(attribute(editors[0], 'inputmode'), 'decimal');
+  assert.match(editors[0], /\bdisabled\b/);
   assert.equal(canvasTags.length, 8); assert.equal(production.version, 1); assert.equal(production.timeUnit, 's');
   assert.equal(production.time.length, 2001); assert.equal(production.time[0], 0); assert.equal(production.time.at(-1), 100);
   production.time.forEach((time, index) => close(time, index * 0.05));
@@ -189,8 +274,40 @@ test('initialization draws all eight original t=0 charts synchronously without a
   const h = timeline(); assertReady(h, 0);
   assert.equal(h.trace.parses, 1); assert.equal(h.slider.min, '0'); assert.equal(h.slider.max, '100'); assert.equal(h.slider.step, '0.05');
   assert.equal(h.trace.painted.length, 8); assert.equal(new Set(h.trace.painted.map(record => record.serial)).size, 1);
-  h.canvases.forEach(canvas => { assert.equal(canvas.width, 960); assert.equal(canvas.height, 540); verifyCoordinates(canvas, 0); });
+  h.canvases.forEach(canvas => { verifyResolution(canvas, 2); verifyCoordinates(canvas, 0); });
   assert.doesNotMatch(source, /fetch\s*\(|createElement|IntersectionObserver|requestAnimationFrame|setTimeout|seek|\.play\s*\(/);
+});
+
+test('resizing cards or changing pixel density redraws all eight at the exact selected sample', () => {
+  const h = timeline();
+  h.input(67.35);
+  for (const [width, height, dpr, density] of [[198, 212, 1, 2], [198, 212, 3, 3], [286, 208, 4, 3], [400, 240, 2.5, 2.5]]) {
+    const before = h.trace.painted.length;
+    h.resize(width, height, dpr);
+    assertReady(h, 67.35);
+    assert.deepEqual(h.trace.painted.slice(before).map(record => record.canvas), [0, 1, 2, 3, 4, 5, 6, 7]);
+    for (const canvas of h.canvases) {
+      verifyResolution(canvas, density);
+      verifyCoordinates(canvas, 1347);
+      const labels = canvas.context.labels;
+      assert.ok(labels.every(label => fontSize(label.font) >= 10), 'Text stays readable in CSS pixels, independently of DPR.');
+      const ticks = labels.filter(label => label.align === 'center' && /^\d+$/.test(label.text)).sort((a, b) => a.x - b.x);
+      for (let i = 1; i < ticks.length; i++) assert.ok(ticks[i].x - ticks[i - 1].x >= 22, 'Time labels must not crowd one another.');
+    }
+  }
+  h.input(0.05); assertReady(h, 0.05);
+  h.canvases.forEach(canvas => verifyCoordinates(canvas, 1));
+  assert.equal(h.trace.parses, 1); assert.equal(h.slider.listenerCount, 1);
+});
+
+test('a viewport resize while typing preserves both the uncommitted draft and the previously drawn sample', () => {
+  const h = timeline({ value: 42.15 });
+  h.edit('70.05');
+  h.resize(286, 208, 3);
+  assert.equal(h.entry.value, '70.05'); assert.equal(h.slider.value, '42.15');
+  h.canvases.forEach(canvas => verifyCoordinates(canvas, 843));
+  h.press('Enter'); assertReady(h, 70.05);
+  h.canvases.forEach(canvas => verifyCoordinates(canvas, 1401));
 });
 
 for (const time of [25, 50, 70, 100]) {
@@ -224,6 +341,45 @@ test('0.05-second sample snapping and bounds keep labels and every plotted serie
   }
 });
 
+test('typed seconds commit on Enter or blur, snapping to the same samples as the slider', () => {
+  const h = timeline({ value: 25 });
+  for (const [text, action, time] of [
+    ['67.35', 'Enter', 67.35], ['8,72', 'blur', 8.7], ['25.026', 'Enter', 25.05],
+    ['100', 'blur', 100], ['0', 'Enter', 0]
+  ]) {
+    const before = h.trace.painted.length;
+    h.edit(text);
+    assert.equal(h.trace.painted.length, before, 'Do not apply partial numbers.');
+    if (action === 'blur') h.entry.blur();
+    else h.press('Enter');
+    assertReady(h, time);
+    assert.equal(h.trace.painted.length, before + 8, 'Commit exactly one synchronized batch.');
+    h.canvases.forEach(canvas => verifyCoordinates(canvas, Math.round(time * 20)));
+  }
+});
+
+test('Escape discards the draft even if the field loses focus afterwards', () => {
+  const h = timeline(); h.input(42.15);
+  h.edit('70'); h.press('Escape');
+  assertReady(h, 42.15);
+  h.entry.blur(); assertReady(h, 42.15);
+});
+
+test('invalid typed seconds never move the plots; the user can blur or correct the entry', () => {
+  const h = timeline({ value: 35.25 });
+  for (const text of ['', ' ', '12abc', '-0.01', '100.01', '1.2.3', 'NaN']) {
+    h.edit(text); h.press('Enter');
+    assert.equal(h.entry.getAttribute('aria-invalid'), 'true');
+    assert.equal(h.slider.value, '35.25');
+    assert.equal(h.output.textContent, '35.25 s');
+    assert.ok(h.canvases.every(canvas => canvas.dataset.time === '35.25'));
+    h.entry.blur(); assertReady(h, 35.25);
+  }
+  h.edit('101'); h.press('Enter');
+  h.edit('99.95'); h.press('Enter'); assertReady(h, 99.95);
+  h.input(70); assertReady(h, 70);
+});
+
 test('a slider moved before initialization is respected rather than forcibly reset', () => {
   const h = timeline({ value: 70 }); assertReady(h, 70);
   h.canvases.forEach(canvas => verifyCoordinates(canvas, 1400));
@@ -233,7 +389,7 @@ test('a slider moved before initialization is respected rather than forcibly res
   loading.document.fire('DOMContentLoaded'); assert.equal(loading.trace.parses, 1); assert.equal(loading.slider.listenerCount, 1);
 });
 
-test('all energy and all torque plots retain their respective shared scales, labels and original colors', () => {
+test('all energy and all torque plots retain shared scales, labels and consistent series colors', () => {
   const h = timeline(); h.input(100);
   const yLabels = canvas => canvas.context.labels.filter(label => label.align === 'right').map(label => label.text);
   for (const kind of ['energy', 'torque']) {
@@ -246,10 +402,10 @@ test('all energy and all torque plots retain their respective shared scales, lab
     if (canvas.dataset.series === 'energy') {
       assert.ok(labels.includes('Without Magnus effect')); assert.ok(labels.includes('With Magnus effect (RL)'));
       assert.ok(labels.includes('Cumulative net electrical energy (J)'));
-      assert.deepEqual(curves(canvas).map(line => line.color), ['#0072bd', '#d95319']);
+      assert.deepEqual(curves(canvas).map(line => line.color), palette.slice(0, 2));
     } else {
       assert.ok(labels.includes('Motor torque (N·m)')); assert.ok(labels.includes('Cylinder ' + canvas.dataset.series.slice(-1) + ' (RL)'));
-      assert.equal(curves(canvas)[0].color, ['#0072bd', '#d95319', '#77ac30'][Number(canvas.dataset.series.slice(-1)) - 1]);
+      assert.equal(curves(canvas)[0].color, palette[Number(canvas.dataset.series.slice(-1)) - 1]);
     }
   });
 });
@@ -310,7 +466,8 @@ test('absent section is a quiet no-op and missing timeline controls report failu
 test('the shared slider never accesses the separate 3D controller or creates controls and media', () => {
   const h = timeline(); h.input(70); h.input(0);
   assert.deepEqual(h.trace.lookups, ['simulations']);
-  assert.ok(h.trace.rootLookups.every(selector => ['#simulation-time', '#simulation-time-output', '#simulation-time-status', '#simulation-data'].includes(selector)));
+  const allowed = ['#simulation-time', '#simulation-time-entry', '#simulation-time-note', '#simulation-time-output', '#simulation-time-status', '#simulation-data'];
+  assert.ok(h.trace.rootLookups.every(selector => allowed.includes(selector)));
   assert.doesNotMatch(source, /MagSpinDynamics|MagnusThree|wind-speed|time-series|model-viewer|<video/);
   assert.equal(h.root.children.length, 8); assert.equal(h.slider.listenerCount, 1);
 });
