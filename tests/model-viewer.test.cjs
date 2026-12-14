@@ -13,6 +13,10 @@ const core=vm.createContext({console,TextDecoder,TextEncoder,URL,Blob,AbortContr
 core.window=core;core.self=core;
 vm.runInContext(read('docs/assets/js/three-support.js'),core,{filename:'three-support.js'});
 vm.runInContext(read('docs/assets/js/airflow.js'),core,{filename:'airflow.js'});
+for(const file of ['motion-trace.js','wind-volume.js']){
+  vm.runInContext(read('docs/assets/js/'+file),core,{filename:file});
+}
+const studioSource=read('docs/assets/js/studio-view.js');
 vm.runInContext(read('docs/assets/model/head-offline.js'),core,{filename:'head-offline.js'});
 const offlineData=core.__MAGSPIN_HEAD,T=core.MagnusThree;
 const obsolete=new Set(['spread','readout','assembled','exploded','wind-safety-lock','p-head-end']);
@@ -44,6 +48,8 @@ class Element extends Events{
   closest(){return this.instrument||null}
   getRootNode(){return this.ownerDocument}
   getBoundingClientRect(){return this.rect}
+  focus(){this.ownerDocument.activeElement=this}
+  contains(el){return el===this}
   setPointerCapture(){}
   releasePointerCapture(){}
 }
@@ -51,7 +57,9 @@ class Element extends Events{
 // airflow and dynamics. Only WebGL/PMREM, DOM, observers, time and transport are faked.
 function viewer(options={}){
   const ids=['model-canvas','viewport','stage','wind-toggle','wind-speed','wind-setting','wind-operation-state','rotor-feedback','rotor-response','rotor-direction','rotor-torque','left','right','near','far','reset','posters','p-head','view-title','view-en','render-status'];
+  ids.push('scan-beam','effects','effects-panel','effects-toggle','effect-trace','effect-volume','effect-light','effect-parallax','effect-tilt','replay-scan');
   const elements=Object.fromEntries(ids.map(id=>[id,new Element(id)]));
+  for(const id of ['effects','effects-panel','scan-beam','effect-tilt'])elements[id].hidden=true;
   const instrument=new Element('instrument');elements.viewport.instrument=instrument;
   elements['wind-speed'].value='50';elements['view-title'].textContent='Assembled view';elements['view-en'].textContent='ROTOR HEAD';
   const document=new Events(),windowEvents=new Events(),motion=new Events(),lookups=[];
@@ -105,13 +113,15 @@ function viewer(options={}){
   const sandbox={
     console,document,ArrayBuffer,Uint8Array,location:{search:options.search||'',protocol:options.protocol||'http:'},
     innerWidth:1200,innerHeight:900,devicePixelRatio:1,
-    matchMedia:query=>query.includes('reduced-motion')?motion:{matches:false},
+    matchMedia:query=>query.includes('reduced-motion')?motion:{matches:query.includes('pointer: coarse')&&!!options.tilt},
+    isSecureContext:true,DeviceOrientationEvent:options.tilt,setTimeout,clearTimeout,
     addEventListener:windowEvents.addEventListener.bind(windowEvents),removeEventListener:windowEvents.removeEventListener.bind(windowEvents),
     requestAnimationFrame:fn=>{const id=++nextFrame;raf.set(id,fn);trace.maxRAF=Math.max(trace.maxRAF,raf.size);return id},
     cancelAnimationFrame:id=>raf.delete(id),ResizeObserver:Resize,
     fetch:async()=>{trace.fetches++;await fetchGate.promise;if(options.failFetch)throw Error('Offline');return {ok:true,arrayBuffer:async()=>glb.buffer.slice(glb.byteOffset,glb.byteOffset+glb.byteLength)}},
     atob:value=>Buffer.from(value,'base64').toString('binary'),
     MagnusThree:{...T,WebGLRenderer:Renderer,PMREMGenerator:PMREM,OrbitControls:Orbit,GLTFLoader:Loader},
+    MagSpinTrace:core.MagSpinTrace,MagSpinVolume:core.MagSpinVolume,
     MagSpinAirflow:{create(...args){
       const flow=core.MagSpinAirflow.create(...args),update=flow.update;trace.flow=flow;
       flow.update=(dt,speed,camera)=>{trace.windUpdates.push(speed);return update(dt,speed,camera)};return flow;
@@ -126,7 +136,9 @@ function viewer(options={}){
   if(options.offlineData)sandbox.__MAGSPIN_HEAD=offlineData;
   sandbox.window=sandbox;sandbox.self=sandbox;document.defaultView=sandbox;
   if(options.offscreen)elements.viewport.rect={top:1000,bottom:1620,left:0,right:960,width:960,height:620};
-  vm.runInContext(modelSource,vm.createContext(sandbox),{filename:'model.js'});
+  vm.createContext(sandbox);
+  vm.runInContext(studioSource,sandbox,{filename:'studio-view.js'});
+  vm.runInContext(modelSource,sandbox,{filename:'model.js'});
   const preloadObserver=()=>observers.find(observer=>observer.config.rootMargin);
   const visibleObserver=()=>observers.find(observer=>!observer.config.rootMargin);
   const harness={
@@ -144,6 +156,7 @@ function viewer(options={}){
     hidden(value){document.hidden=value;document.fire('visibilitychange')},
     reduced(value){motion.matches=value;motion.fire('change')},
     pagehide(){windowEvents.fire('pagehide')},
+    tilt(beta,gamma){windowEvents.fire('deviceorientation',{beta,gamma})},
     contextLost(){return elements['model-canvas'].fire('webglcontextlost')},
     frame(milliseconds=1000/60){clock+=milliseconds;const callbacks=[...raf];for(const [id,fn] of callbacks){raf.delete(id);fn(clock)}},
     frames(count,milliseconds=1000/60){for(let i=0;i<count&&raf.size;i++)this.frame(milliseconds)},
@@ -370,4 +383,79 @@ test('without IntersectionObserver scroll bounds pause and resume only the selec
   h.scroll(false);assert.equal(h.raf.size,0);assert.equal(h.wind,true);
   h.frame(90000);h.scroll(true);h.frame();assert.deepEqual(h.trace.advances.at(-1),{dt:0,on:true,speed:-.4});
   h.click('wind-toggle');h.scroll(false);h.scroll(true);h.drain();stopped(h);
+});
+
+test('one scan waits for enough of the actual viewport, can replay at rest, and does not change wind',async()=>{
+  const h=viewer(),beam=h.elements['scan-beam'];
+  h.preload();h.visible(false);await h.ready();h.drain();
+  assert.ok(beam.hidden);
+  h.visible({isIntersecting:true,intersectionRatio:.05});h.frames(4);
+  assert.ok(h.wind);assert.ok(beam.hidden);
+  h.visible(true);h.frames(26);
+  assert.ok(!beam.hidden&&parseFloat(beam.style.top)>0);
+  h.frames(60);assert.ok(beam.hidden);
+  h.visible(false);h.visible(true);h.frames(12);assert.ok(beam.hidden);
+  h.click('reset');h.frame();h.click('effects-toggle');h.click('replay-scan');h.frames(18);
+  assert.equal(beam.hidden,false);assert.equal(h.elements['effects-panel'].hidden,true);
+  stopped(h);h.drain();assert.ok(beam.hidden);stopped(h);
+  h.click('replay-scan');h.frames(5);h.reduced(true);h.drain();
+  assert.ok(beam.hidden&&h.elements.effects.hidden);
+  h.reduced(false);h.drain();assert.ok(beam.hidden);
+  assert.equal(h.trace.maxRAF,1);
+});
+
+test('light trails use the live pose, survive the viewport pause and fade independently of airflow',async()=>{
+  const h=await running(),scene=h.trace.scene;
+  const trail=scene.getObjectByName('Cylinder motion trace'),air=scene.getObjectByName('Illustrative wind volume');
+  for(const mesh of [trail,air]){
+    assert.ok(mesh.visible&&mesh.material.depthTest&&!mesh.material.depthWrite);
+    assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
+    assert.ok(mesh.geometry.attributes.color.array.every(x=>x>=0&&x<=1));
+  }
+  const buffers=[trail,air].map(m=>m.geometry.attributes.position.array.slice());
+  h.visible(false);h.frame(60000);h.visible(true);h.frame();
+  for(const [i,mesh] of [trail,air].entries())assert.deepEqual(mesh.geometry.attributes.position.array,buffers[i]);
+  h.click('effect-volume');h.frame();assert.ok(!air.visible&&trail.visible&&h.trace.flow.object.visible);
+  h.click('effect-trace');h.frame();assert.ok(!trail.visible&&h.wind);
+  h.click('effect-trace');h.click('effect-volume');h.frames(10);
+  assert.ok(air.visible&&trail.visible);
+  h.click('wind-toggle');h.frame();
+  assert.ok(!air.visible&&trail.visible&&h.state.omega>0);
+  h.drain();assert.ok(!trail.visible);stopped(h);
+  h.contextLost();assert.equal(trail.parent,null);assert.equal(air.parent,null);
+  assert.ok(h.elements.effects.hidden);
+});
+
+test('parallax and the lighting switches cannot move the camera, set wind or change a stopped CAD pose',async()=>{
+  const h=await running();
+  h.click('reset');h.drain();
+  const camera=h.trace.camera.matrixWorld.clone(),snapshot=JSON.stringify(h.state);
+  const port=h.elements.viewport;
+  port.fire('pointermove',{clientX:920,clientY:40,pointerType:'mouse'});
+  h.frames(30);assert.ok(+port.style['--view-x']>.8&&+port.style['--view-y']<-.7);
+  h.click('effect-parallax');h.click('effect-light');h.drain();
+  assert.equal(+port.style['--view-x'],0);assert.equal(+port.style['--view-y'],0);
+  h.click('effect-light');h.drain();
+  assert.ok(h.trace.camera.matrixWorld.equals(camera));
+  assert.equal(JSON.stringify(h.state),snapshot);stopped(h);
+});
+
+test('device tilt is opt-in, ignores jitter and cannot reactivate from a stale permission request',async()=>{
+  const permission=deferred();
+  let prompts=0;
+  const h=await running({tilt:{requestPermission(){prompts++;return permission.promise}}});
+  h.click('reset');h.drain();
+  const toggle=h.elements['effect-tilt'];
+  assert.equal(toggle.hidden,false);assert.equal(prompts,0);
+  h.click('effect-tilt');h.visible(false);h.visible(true);permission.resolve('granted');await nextTurn();
+  h.tilt(10,10);h.tilt(22,22);h.drain();
+  assert.notEqual(toggle.getAttribute('aria-checked'),'true');
+  h.click('effect-tilt');await nextTurn();h.tilt(10,10);h.tilt(22,22);h.drain();
+  assert.equal(toggle.getAttribute('aria-checked'),'true');
+  close(+h.elements.viewport.style['--view-x'],.75);
+  h.tilt(22.01,22.01);assert.equal(h.raf.size,0);
+  h.visible(false);h.tilt(0,0);assert.equal(h.raf.size,0);
+  assert.equal(toggle.getAttribute('aria-checked'),'false');
+  assert.equal(+h.elements.viewport.style['--view-x'],0);
+  stopped(h);
 });

@@ -12,7 +12,7 @@
   const feedback=$('rotor-feedback'),response=$('rotor-response'),direction=$('rotor-direction'),torque=$('rotor-torque');
   const cameraButtons=['left','right','near','far'];
   let engine=null,mode='poster',offlinePromise;
-  let frame=0,lastTime=null,dirty=true,inView=false,notice='';
+  let frame=0,lastTime=null,dirty=true,inView=false,scanInView=false,notice='';
   // Preloading is not visibility. The first offscreen observation must keep this pending.
   let autoWindPending=!document.hidden&&!motion.matches;
 
@@ -101,21 +101,26 @@
     if(motion.matches)hardStop('');
     updateWindUI();invalidate();
   });
-  function visibility(visible){
+  function visibility(visible,ratio){
+    // Wait for a useful view, not the first few pixels of the lazy-loaded canvas.
+    const ready=visible&&ratio>=.48;
+    if(ready&&!scanInView&&engine)invalidate();
+    scanInView=ready;
     if(inView===visible)return;
     inView=visible;
-    if(!inView)pauseFrames();
+    if(!inView){engine?.pauseView();pauseFrames()}
     else if(engine){maybeStartWind();invalidate()}
     updateWindUI();
   }
   function checkVisibility(){
     const rect=port.getBoundingClientRect();
-    visibility(rect.width>0&&rect.height>0&&rect.bottom>0&&rect.right>0&&rect.top<window.innerHeight&&rect.left<window.innerWidth);
+    const height=Math.min(rect.bottom,window.innerHeight)-Math.max(rect.top,0);
+    visibility(rect.width>0&&rect.height>0&&height>0&&rect.right>0&&rect.left<window.innerWidth,height/rect.height);
   }
   if('IntersectionObserver' in window){
     new IntersectionObserver(entries=>{
-      for(const entry of entries)visibility(entry.isIntersecting&&entry.intersectionRatio>0);
-    },{threshold:.01}).observe(port);
+      for(const entry of entries)visibility(entry.isIntersecting&&entry.intersectionRatio>0,entry.intersectionRatio);
+    },{threshold:[0,.01,.48]}).observe(port);
   }else{
     checkVisibility();window.addEventListener('scroll',checkVisibility,{passive:true});window.addEventListener('resize',checkVisibility);
   }
@@ -188,7 +193,14 @@
       p *= p + 33.33;
       vec2 stripe = fract(2.0 * p * p) - .5;
       float shade = mix(stripe.x, stripe.y, smoothstep(0., 1., fract(x)));
-      return shade * (1.0 - smoothstep(.7, 2.3, fwidth(x)));
+      return shade * (1.0 - smoothstep(.65, 1.8, fwidth(x)));
+    }
+    // Close-up tool feed. Fade before the pitch reaches two pixels per cut,
+    // even on the rapidly foreshortening sides of the rollers.
+    float toolFeed(float axis) {
+      float cycles = axis * 1140.;
+      float detail = smoothstep(.98, 2.1, studioZoom) * (1. - smoothstep(.24, .5, fwidth(cycles)));
+      return .32 * detail * cos(6.2831853 * cycles);
     }
   `;
   // A soft vertical reflection reveals the changing curvature of the graphite
@@ -197,9 +209,10 @@
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 eye = normalize(vViewPosition);
       vec3 reflection = reflect(-eye, normal);
-      float ribbon = 1. - smoothstep(.02, .45, abs(reflection.x + .32 * reflection.z));
+      float azimuth = .32 + .29 * studioSweep.x;
+      float ribbon = 1. - smoothstep(.02, .45, abs(reflection.x + azimuth * reflection.z + .07 * studioSweep.y * reflection.y));
       float grazing = 1. - clamp(dot(normal, eye), 0., 1.);
-      outgoingLight += vec3(.036, .051, .064) * ribbon * ribbon
+      outgoingLight += vec3(.041, .056, .069) * ribbon * ribbon
                      + vec3(.085, .115, .13) * grazing * grazing * grazing;
       #include <opaque_fragment>
     `);
@@ -221,13 +234,22 @@
         ${axes?'uniform vec3 plateAxes[4]; varying float panelSpan;':''}
         ${grainGLSL}`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        float satin = grain(${axes?'dot(metalPoint.xyz, vec3(.83, .42, .56))':'metalPoint.y'});
         vec2 gaps = vec2(metalPoint.y - metalEnds.x, metalEnds.y - metalPoint.y);
         float edge = min(gaps.x, gaps.y);
         float sideWall = 1. - smoothstep(.15, .72, metalPoint.w);
+        float feed = ${axes?'dot(metalPoint.xyz, vec3(.83, .42, .56))':'metalPoint.y'};
+        float satin = grain(feed) + toolFeed(feed);
+        ${axes?`
+        // The four real shaft centres locate both circular tooling and contact
+        // shade. Blend the two finishes, not their unrelated texture coordinates.
+        float gap = 1.;
+        for (int i = 0; i < 4; i++) gap = min(gap, distance(metalPoint.xz, plateAxes[i].xz));
+        float seat = (1. - sideWall) * (1. - smoothstep(.012, .032, gap));
+        satin = mix(satin, grain(gap) + toolFeed(gap), seat);
+        `:''}
         float bevel = sideWall * (1. - smoothstep(0., .001 + min(.001, fwidth(edge)), edge));
-        roughnessFactor += satin * .055 - .10 * bevel;
-        diffuseColor.rgb *= 1.0 + satin * .10;
+        roughnessFactor = max(.115, roughnessFactor + satin * .071 - .12 * bevel);
+        diffuseColor.rgb *= 1.0 + satin * .135;
       `)
       .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
         ${axes?`
@@ -244,28 +266,66 @@
       .replace('#include <opaque_fragment>',`
         float grazing = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
         ${axes?`
-        // A fixed studio panel sweeps across the flat carrier as it turns.
-        float sweep = smoothstep(-.22, .18, panelSpan);
-        float band = 1. - smoothstep(.01, .13, abs(panelSpan - .04));
+        // The softbox sweeps across the spinning carrier, not across the screen.
+        float sweep = smoothstep(-.22, .18, panelSpan - .046 * studioSweep.x);
+        float band = 1. - smoothstep(.01, .13, abs(panelSpan - .04 - .095 * studioSweep.x));
         vec3 panel = mix(vec3(.38, .48, .59), vec3(1.05, 1.02, .97), sweep);
-        panel += vec3(.57, .54, .48) * band;
+        panel += vec3(.57, .54, .48) * band * (1. + .18 * studioSweep.y);
         outgoingLight *= mix(panel, vec3(1.), sideWall);
         outgoingLight += vec3(.34, .40, .43) * bevel * (.38 + grazing * grazing);
-        // Local occlusion falls off from the four CAD shaft centres.
-        float gap = 1.;
-        for (int i = 0; i < 4; i++) {
-          gap = min(gap, distance(metalPoint.xz, plateAxes[i].xz));
-        }
-        outgoingLight *= mix(.23, 1., smoothstep(.004, .016, gap)) * (1. - .84 * bore);
+        outgoingLight *= mix(.15, 1., smoothstep(.0045, .016, gap)) * (1. - .86 * bore);
         `:`
         // The upper shoulder of the motor and bearing housings meets the carrier.
-        outgoingLight += vec3(.27, .33, .36) * bevel * (.3 + grazing * grazing);
-        outgoingLight *= 1. - .62 * sideWall * (1. - smoothstep(0., .009, gaps.y));
+        outgoingLight += vec3(.3, .36, .4) * bevel * (.3 + grazing * grazing) * (1. + .25 * studioSweep.y);
+        outgoingLight *= 1. - sideWall * (.48 * (1. - smoothstep(0., .009, gaps.y)) + .29 * (1. - smoothstep(0., .002, gaps.y)));
         `}
         #include <opaque_fragment>
       `);
   }
 
+  // Use the original CAD surfaces for the scan. Draw anti-aliased section
+  // lines in part space (meridians on the rollers) instead of duplicating
+  // the assembly or outlining all 107k tessellation triangles.
+  function bindStudio(parts,uniforms){
+    const materials=new Set(parts.map(part=>part.node.material));
+    for(const material of materials){
+      const finish=material.onBeforeCompile,key=material.customProgramCacheKey();
+      material.customProgramCacheKey=()=>key+'-optics-7';
+      material.onBeforeCompile=(shader,renderer)=>{
+        finish.call(material,shader,renderer);
+        Object.assign(shader.uniforms,uniforms);
+        shader.vertexShader='varying vec3 scanPoint;\n'+shader.vertexShader
+          .replace('#include <begin_vertex>','#include <begin_vertex>\nscanPoint = position;');
+        shader.fragmentShader=`
+          uniform vec2 studioSweep;
+          uniform float studioZoom;
+          uniform vec2 studioCut;
+          varying vec3 scanPoint;
+        `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+          if(studioCut.x < 1.1){
+            float distanceToBeam = 1. - gl_FragCoord.y * studioCut.y - studioCut.x;
+            vec3 coords = scanPoint * 48.;
+            ${shader.uniforms.cylinderCenter?`
+              coords = vec3(atan(cylinderSurface.x,cylinderSurface.z)*4.45634, scanPoint.y*48., 0.);
+            `:''}
+            vec3 footprint = max(fwidth(coords), vec3(.00001));
+            vec3 pixel = abs(fract(coords + .5) - .5) / footprint;
+            vec3 hatch = (1. - smoothstep(vec3(.12), vec3(1.), pixel))
+                       * smoothstep(vec3(.001), vec3(.012), footprint)
+                       * (1. - smoothstep(vec3(.32), vec3(.8), footprint));
+            float meshInk = max(max(hatch.x, hatch.y), hatch.z);
+            float edgeInk = 1. - smoothstep(.02,.32,abs(dot(normal,normalize(vViewPosition))));
+            float faceLight = clamp(.45 + dot(normal,vec3(-.34,.4,.1)),0.,1.);
+            vec3 blueprint = mix(vec3(.006,.042,.066),vec3(.04,.25,.265),faceLight);
+            blueprint += vec3(.11,.57,.52)*meshInk + vec3(.17,.86,.8)*edgeInk;
+            outgoingLight = mix(outgoingLight,blueprint,smoothstep(-.012,.018,distanceToBeam));
+            outgoingLight += vec3(.15,1.4,1.15)*exp(-abs(distanceToBeam)*70.);
+          }
+          #include <opaque_fragment>
+        `);
+      };
+    }
+  }
   async function start(){
     const T=window.MagnusThree;if(!T||!window.MagSpinAirflow||!window.MagSpinDynamics)throw Error('3D engine unavailable');
     const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
@@ -286,7 +346,7 @@
     canvas.style.touchAction='pan-y pinch-zoom';
     let dead=false;
     canvas.addEventListener('webglcontextlost',event=>{
-      event.preventDefault();dead=true;hardStop('');engine=null;
+      event.preventDefault();dead=true;hardStop('');engine?.disposeView();engine=null;
       pauseFrames();setMode('static','Static preview · 3D unavailable');
     });
     const bytes=await meshBytes(),gltf=await new Promise((ok,bad)=>new T.GLTFLoader().parse(bytes,'',ok,bad));
@@ -356,9 +416,9 @@
         shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
           // Nested cuts in part space, each filtered by its own pixel footprint.
           float cut = cylinderSurface.y + dot(cylinderSurface.xz, vec2(.007, -.004));
-          float brush = (.57 * grain(cut * .61) + .76 * grain(cut * 1.38)) * cylinderSide;
-          roughnessFactor += brush * .068;
-          diffuseColor.rgb *= 1.0 + brush * .085;
+          float brush = (.57 * grain(cut * .61) + .76 * grain(cut * 1.38) + toolFeed(cut)) * cylinderSide;
+          roughnessFactor += brush * .08;
+          diffuseColor.rgb *= 1.0 + brush * .105;
         `).replace('#include <normal_fragment_begin>',`
           // The CAD has no UVs. Supply an axial tangent frame instead of Three's
           // UV-derived frame; keep its anisotropic lighting and environment BRDF.
@@ -370,6 +430,14 @@
           vec3 axial = abs(dot(normal, shaftAxis)) < .96 ? shaftAxis : viewMatrix[0].xyz;
           vec3 around = normalize(cross(normal, axial));
           mat3 tbn = mat3(cross(around, normal), around, normal);
+        `).replace('#include <lights_fragment_maps>',`
+          // Drift the lookup into the baked studio only. Direct lighting,
+          // shadowing and the engraved rotation marks remain in place.
+          vec3 rollerNormal = geometryNormal;
+          geometryNormal = normalize(rollerNormal + cylinderSide * (
+            .145 * studioSweep.x * cross(shaftAxis, rollerNormal) + .034 * studioSweep.y * shaftAxis));
+          #include <lights_fragment_maps>
+          geometryNormal = rollerNormal;
         `).replace('#include <opaque_fragment>',`
           // Both the satin reflection and the base color darken under the lip.
           outgoingLight *= 1. - cylinderSide * (.55 * exp(-endGap * 320.) + .18 * exp(-endGap * 75.));
@@ -394,6 +462,8 @@
       material.customProgramCacheKey=()=>plate?'magspin-plate-v6':'magspin-drive-v6';
       node.material=material;
     }
+    const uniforms={studioSweep:{value:[0,0]},studioZoom:{value:1},studioCut:{value:[2,1]}};
+    bindStudio(parts,uniforms);
     const mainDrive=new Set(['drive-16-belt-pulley','drive-37-transmission-part','drive-38-belt-pulley','drive-39-belt-pulley']);
     for(const part of parts){
       const node=part.node,assembly=node.userData.rotorAssembly;
@@ -441,10 +511,14 @@
       renderer.shadowMap.needsUpdate=true;
     }
     const wind=window.MagSpinAirflow.create(T,scene,{center:headCenter,axis:windAxis,radius,height:headSize.y,count:60});
+    const studio=window.MagSpinStudio?.create(T,scene,{
+      center:headCenter,axis:windAxis,radius,height:headSize.y,shaftCenter,cylinders,
+      port,motion,uniforms,invalidate,visible:()=>inView&&!document.hidden&&!dead
+    });
     const dynamics=window.MagSpinDynamics.create({axis:windAxis,cylinders:spins.map(item=>({x:item.center.x-shaftCenter.x,z:item.center.z-shaftCenter.z}))});
     fitShadow(all);
     const dir=original.clone(),right=new T.Vector3(),vertical=new T.Vector3(),v=new T.Vector3(),center=new T.Vector3(shaftCenter.x,headCenter.y,shaftCenter.z),delta=new T.Vector3();
-    let width=0,height=0,resetDirection=true,simulationActive=false;
+    let width=0,height=0,resetDirection=true,simulationActive=false,viewActive=false;
     function pose(){
       const changed=main.rotation.y!==dynamics.state.phase||spins.some((item,index)=>item.pivot.rotation.y!==dynamics.state.cylinders[index].phase);
       main.rotation.y=dynamics.state.phase;
@@ -479,22 +553,29 @@
       orbit.target.copy(center);camera.position.copy(center).addScaledVector(dir,distance/state.zoom);orbit.update();
     }
     function stop(reset){
-      dynamics.stop(reset);simulationActive=false;wind.clear();pose();updateMotionUI(dynamics.state);
+      dynamics.stop(reset);simulationActive=viewActive=false;wind.clear();studio?.stop();pose();updateMotionUI(dynamics.state);
     }
     function step(dt){
       if(dead)return false;
       if(document.hidden||motion.matches){stop(false);return false}
-      const wasMoving=simulationActive;
+      const wasMoving=simulationActive||viewActive;
       simulationActive=dynamics.advance(dt,state.wind,state.speed/100);
       pose();
       const visibleWind=state.wind?state.speed/100:0;
       if(visibleWind)wind.update(dt,visibleWind,camera);else wind.clear();
+      viewActive=studio?.step(dt,camera,dynamics.state.phase,visibleWind,simulationActive,scanInView);
       updateMotionUI(dynamics.state);
-      if(simulationActive||wasMoving)dirty=true;
-      return simulationActive;
+      if(simulationActive||wasMoving||viewActive)dirty=true;
+      return simulationActive||viewActive;
     }
     orbit.addEventListener('change',invalidate);
-    const api={step,stop,motionState(){return dynamics.state},draw(){if(!dead)renderer.render(scene,camera)},homeAngle(){resetDirection=true;fit();invalidate()},
+    const api={step,stop,motionState(){return dynamics.state},
+      pauseView(){studio?.pause()},disposeView(){studio?.dispose()},
+      draw(){
+        uniforms.studioZoom.value=state.zoom;
+        uniforms.studioCut.value[1]=1/(canvas.height||1);
+        if(!dead)renderer.render(scene,camera);
+      },homeAngle(){resetDirection=true;fit();invalidate()},
       turn(sign){delta.copy(camera.position).sub(orbit.target).applyAxisAngle(up,sign*Math.PI/9);camera.position.copy(orbit.target).add(delta);orbit.update();fit();invalidate()},
       zoom(factor){state.zoom=clamp(state.zoom*factor,.65,2.35);fit();invalidate()}};
     engine=api;cameraButtons.forEach(key=>$(key).disabled=false);

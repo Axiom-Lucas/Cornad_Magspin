@@ -41,6 +41,8 @@
   align-items: center;
 }
 .in-header {
+  position: relative;
+  z-index: 2;
   justify-content: space-between;
   gap: 14px;
   padding: 23px var(--studio-edge) 0;
@@ -56,6 +58,7 @@
   font: 400 .81rem/1.25 var(--sans);
 }
 .in-live {
+  margin-left: auto;
   justify-content: flex-end;
   max-width: 44%;
   gap: 10px;
@@ -77,12 +80,85 @@
   box-shadow: 0 0 0 4px #079c711a;
 }
 
+/* Keep presentation controls off the camera and wind controls. */
+.in-effects { position: relative; margin-block: -9px; }
+.in-effects button:not([hidden]) {
+  display: flex;
+  align-items: center;
+  border: 0;
+  gap: 10px;
+  padding: 0 12px;
+  min-height: 44px;
+  width: 100%;
+  background: transparent;
+  color: var(--studio-ink);
+  border-radius: 9px;
+  font: 520 .82rem/1.2 var(--sans);
+  cursor: pointer;
+}
+.in-effects button svg { width: 18px; height: 18px; color: var(--studio-accent); }
+.in-effects #effects-toggle {
+  min-height: 38px;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid #79989266;
+  background: linear-gradient(#ffffffde, #f7ffff80);
+  box-shadow: inset 0 1px #fff, 0 2px 4px #163d3810;
+  font-size: .78rem;
+}
+#effects-toggle svg:last-child { width: 14px; height: 14px; color: currentColor; }
+#effects-toggle[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+#effects-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 224px;
+  padding: 6px;
+  border: 1px solid #95b7b386;
+  background: #fbfefef5;
+  backdrop-filter: blur(16px);
+  border-radius: 14px;
+  box-shadow: inset 0 1px white, 0 4px 6px -3px #173d3926, 0 18px 48px -18px #16393654;
+}
+.in-effects button:is(:hover,:focus-visible), .in-effects #effects-toggle:is(:hover,[aria-expanded=true]) {
+  color: #075c4d;
+  background: #e7f5f1;
+}
+#effects-panel [role=switch]::after {
+  content: "";
+  width: 30px;
+  height: 18px;
+  margin-left: auto;
+  border-radius: 10px;
+  background: radial-gradient(circle, white 5.8px, transparent 6.6px) left / 18px 18px no-repeat #8da7a3;
+  box-shadow: inset 0 1px 3px #03362d1f;
+  transition: background-position .16s, background-color .16s;
+}
+#effects-panel [aria-checked=true]::after { background-position: right; background-color: var(--studio-accent); }
+#effects-panel #replay-scan {
+  color: var(--studio-accent);
+  box-shadow: 0 -1px #dce8e6;
+  border-radius: 0 0 9px 9px;
+  margin-top: 4px;
+}
+@media (max-width: 640px) {
+  .in-header { gap: 9px; }
+  .in-live { max-width: 50%; }
+  .in-effects #effects-toggle { justify-content: center; min-height: 40px; width: 40px; padding: 0; border-radius: 50%; }
+  #effects-toggle span, #effects-toggle svg:last-child { display: none; }
+}
+@media (max-width: 370px) {
+  .in-header { gap: 6px; }
+  .in-instrument .in-live { font-size: .68rem; }
+}
+
 /* Only the canvas receives gestures. The projected dial is a backdrop,
    behind the CAD and its existing world-space wind trails. */
 .in-viewport {
   position: relative;
   height: var(--studio-height);
   isolation: isolate;
+  overflow: clip;
   margin-block: -2px 0;
   background:
     radial-gradient(ellipse 66% 21% at 50% 70%, #ffffffbf, transparent),
@@ -91,9 +167,19 @@
 .in-light-field, .in-floor, .in-posters { pointer-events: none; }
 .in-light-field {
   position: absolute;
-  inset: 0;
+  inset: 0 -8%;
+  transform: translate3d(calc(var(--view-x,0) * -24px),calc(var(--view-y,0) * -9px),0);
   overflow: hidden;
   mask-image: linear-gradient(transparent 58%, #000b 76%, #000 85%, transparent 100%);
+}
+.in-viewport::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(116deg, transparent 16%, #fff6 25%, transparent 35%, transparent 68%, #fff4 76%, transparent 84%);
+  mask-image: linear-gradient(transparent, #000a 28%, #000 74%, transparent);
+  transform: translateX(calc(var(--view-x,0) * 7%));
 }
 /* A single receding floor plane. Fade into the cyclorama before the lines
    get close enough to shimmer, and fade out again behind the controls. */
@@ -118,7 +204,8 @@
   top: 87.5%;
   width: min(93%, calc(var(--studio-height) * 1.04));
   aspect-ratio: 620 / 136;
-  transform: translate(-50%, -50%);
+  transform: translate(calc(-50% - var(--view-x,0) * 8px),calc(-50% - var(--view-y,0) * 3px))
+             scaleY(calc(1 - var(--view-y,0) * .055)) rotate(calc(var(--view-x,0) * -.5deg));
   background:
     radial-gradient(ellipse 21% 15% at 52% 57%, #173c4261, transparent),
     radial-gradient(ellipse 39% 31% at 51% 56%, #18464c40, transparent),
@@ -156,6 +243,25 @@
   outline-offset: 3px;
 }
 .in-viewport canvas:focus-visible { outline-offset: -4px; }
+
+/* The beam tracks the shader's drawing-buffer coordinate, not a CSS timer. */
+#scan-beam {
+  position: absolute;
+  pointer-events: none;
+  left: 50%;
+  width: min(98%, calc(var(--studio-height) * 1.32));
+  transform: translate(-50%,-50%);
+  height: 64px;
+  background: radial-gradient(ellipse at center, #36ffdf45, transparent 65%);
+  mask-image: linear-gradient(90deg, transparent, black 18% 82%, transparent);
+}
+#scan-beam::after {
+  content: "";
+  position: absolute;
+  inset: 31px 0;
+  background: #e7fffd;
+  box-shadow: 0 0 3px 1px #00ad9dd9, 0 0 12px 3px #0be1ca80;
+}
 
 /* Camera controls sit at the foot of the stage. */
 .in-toolbar {
