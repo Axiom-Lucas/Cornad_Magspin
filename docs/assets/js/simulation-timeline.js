@@ -203,13 +203,17 @@
       // Keep both colors at energy crossings without moving either sample.
       const ends = entry.lines.map(line => y(line.values[index]));
       const overlap = entry.energy ? Math.max(0, 1 - Math.abs(ends[0] - ends[1]) / 5) : 0;
-      context.strokeStyle = '#fff';
-      context.lineWidth = 2.5;
       entry.lines.forEach((line, position) => {
         const radius = 3.25 + (position === 0 ? 1.5 : -1.35) * overlap;
         context.fillStyle = line.color;
         context.beginPath();
         context.arc(cursor, ends[position], radius, 0, Math.PI * 2);
+        // Tint the outside of the same marker path; keep its white keyline.
+        context.strokeStyle = line.color + '2b';
+        context.lineWidth = 8;
+        context.stroke();
+        context.strokeStyle = '#fff';
+        context.lineWidth = 2.5;
         context.stroke();
         context.fill();
       });

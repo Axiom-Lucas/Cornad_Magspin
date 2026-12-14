@@ -100,15 +100,16 @@
             if(side.lengthSq()>1e-12)side.normalize();else side.copy(cameraRight);
             const halfWidth=widths[i]*taper*(.78+.22*strength)*(.75+.35*near);
             const edgeFade=Math.max(0,Math.min(1,(span-Math.abs(x))/(radius*.25)));
-            const alpha=(.20+.27*strength)*opacities[i]*(.48+.52*near)*density*endpointFade*edgeFade*taper*taper;
+            // Depth affects the ink only, not the wind path or the strip width.
+            const focus=near*near*(3-2*near);
+            const alpha=(.20+.27*strength)*opacities[i]*(.45+.63*near)*density*endpointFade*edgeFade*taper*taper;
             for(let lane=0;lane<3;lane++){
               const vertex=i*verticesPerTrail+j*3+lane,p=vertex*3,c=vertex*4;
               const offset=(lane-1)*halfWidth;
               positions[p]=point.x+side.x*offset;
               positions[p+1]=point.y+side.y*offset;
               positions[p+2]=point.z+side.z*offset;
-              // Deeper teal against the light stage; distant trails stay softer.
-              colors[c]=.035+.09*(1-near);colors[c+1]=.255+.10*(1-near);colors[c+2]=.22+.12*(1-near);
+              colors[c]=.018+.19*(1-focus);colors[c+1]=.225+.21*(1-focus);colors[c+2]=.195+.24*(1-focus);
               colors[c+3]=lane===1?alpha:0;
             }
           }

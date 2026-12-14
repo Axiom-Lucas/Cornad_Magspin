@@ -8,14 +8,14 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./assets/css/auroalis.css">
   <link rel="stylesheet" href="./assets/css/project.css?v=20261213-studio-5">
-  <link rel="stylesheet" href="./assets/css/studio.css?v=20261213-studio-5">
+  <link rel="stylesheet" href="./assets/css/studio.css?v=20261214-studio-6">
   <noscript><style>.inline-model .in-console{display:none}</style></noscript>
-  <script defer src="./assets/js/simulation-timeline.js?v=20261213-studio-5"></script>
+  <script defer src="./assets/js/simulation-timeline.js?v=20261214-studio-6"></script>
   <script defer src="./assets/js/aurora.js"></script>
   <script defer src="./assets/js/three-support.js?v=20261210-wind-1"></script>
-  <script defer src="./assets/js/airflow.js?v=20261213-studio-3"></script>
+  <script defer src="./assets/js/airflow.js?v=20261214-studio-6"></script>
   <script defer src="./assets/js/dynamics.js?v=20261210-torque-2"></script>
-  <script defer src="./assets/js/model.js?v=20261213-studio-5"></script>
+  <script defer src="./assets/js/model.js?v=20261214-studio-6"></script>
 </head>
 <body class="home-page font-sans antialiased">
   <a class="skip" href="#story-text">Skip to our story</a>
@@ -63,28 +63,29 @@
                       <defs>
                         <linearGradient id="dial-rim" x2="0" y2="1">
                           <stop stop-color="#fff" stop-opacity="0"/>
-                          <stop offset=".55" stop-color="#c0d6d3"/>
-                          <stop offset="1" stop-color="#729893"/>
+                          <stop offset=".55" stop-color="#7baaa5"/>
+                          <stop offset="1" stop-color="#4b9189"/>
                         </linearGradient>
                         <linearGradient id="dial-light" x2="0" y2="1">
-                          <stop stop-color="#d4e5e1"/><stop offset=".6" stop-color="#f8fdfc"/>
-                          <stop offset="1" stop-color="#ecf6f4"/>
+                          <stop stop-color="#97c7c0" stop-opacity=".12"/>
+                          <stop offset=".6" stop-color="#fff" stop-opacity=".28"/>
+                          <stop offset="1" stop-color="#f5fffc" stop-opacity=".5"/>
                         </linearGradient>
                       </defs>
-                      <ellipse rx="302" ry="62" cy="3" stroke="url(#dial-rim)" stroke-width="3" opacity=".65"/>
+                      <ellipse rx="308" ry="66" stroke="url(#dial-rim)" opacity=".47"/>
                       <path d="M-302 0a302 62 0 1 0 604 0 302 62 0 1 0-604 0 M-266 -3a266 52 0 1 0 532 0 266 52 0 1 0-532 0"
-                            fill-rule="evenodd" fill="url(#dial-light)" stroke-opacity=".44"/>
-                      <ellipse rx="300" ry="60" cy="1" stroke="#fff" stroke-width="1.5"/>
+                            fill-rule="evenodd" fill="url(#dial-light)" stroke-opacity=".32"/>
+                      <ellipse rx="301" ry="61" stroke="#fff" stroke-width="1.5" opacity=".85"/>
                       <g transform="translate(0 -1) scale(1 .201)" stroke-linecap="butt">
-                        <circle r="283" pathLength="120" stroke-width="12" stroke-dasharray=".11 .89" opacity=".65"/>
-                        <circle r="285" pathLength="24" stroke-width="22" stroke-dasharray=".04 .96"/>
-                        <circle r="285" pathLength="4" stroke-width="25" stroke-dasharray=".011 .989" stroke="#007965"/>
+                        <circle r="283" pathLength="120" stroke-width="10" stroke-dasharray=".1 .9" stroke-dashoffset=".05" opacity=".62"/>
+                        <circle r="285" pathLength="24" stroke-width="19" stroke-dasharray=".035 .965" stroke-dashoffset=".0175"/>
+                        <circle r="285" pathLength="4" stroke-width="26" stroke-dasharray=".011 .989" stroke-dashoffset=".0055" stroke="#007965"/>
                       </g>
-                      <ellipse rx="263" ry="51" cy="-3" pathLength="4" stroke-width="2.5" stroke-dasharray=".31 .69" stroke-dashoffset=".155" stroke="#159a85"/>
+                      <ellipse rx="263" ry="51" cy="-3" pathLength="4" stroke-width="2" stroke-dasharray=".25 .75" stroke-dashoffset=".125" stroke="#108a79"/>
                     </svg>
                   </div>
                   <div id="posters" class="in-posters" role="img" aria-label="Rotor head close-up: three teal cylinders surrounding the central blades">
-                    <img id="p-head" src="./assets/plates/rotor-detail.webp?v=20261213-studio-5" alt="" width="1280" height="1280" loading="lazy">
+                    <img id="p-head" src="./assets/plates/rotor-detail.webp?v=20261214-studio-6" alt="" width="1280" height="1280" loading="lazy">
                   </div>
                   <canvas id="model-canvas" aria-label="Interactive 3D rotor head. Drag to rotate, use the left and right arrow keys to turn, and plus or minus to zoom." tabindex="-1"></canvas>
                 </div>
@@ -140,15 +141,15 @@
                     <p id="wind-operation-state" class="in-wind-state" role="status" aria-live="polite">Wind is off.</p>
                     <div id="rotor-feedback" class="in-rotor-feedback" role="group" aria-label="Rotor dynamics" aria-live="off" hidden>
                       <div>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 18a10 10 0 1 1 17.2 0H3.4Z M12 3v2M5 6l1.4 1.4M19 6l-1.4 1.4"/><path class="in-needle" d="M12 14V8"/><circle cx="12" cy="14" r="1.4"/></svg>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 18.5a9.5 9.5 0 1 1 15.6 0ZM12 3.6v2M5.4 6.3l1.5 1.5M18.6 6.3l-1.5 1.5"/><path class="in-needle" d="M12 12.5V8"/><circle cx="12" cy="14" r="1.5"/></svg>
                         <span>Rotor response</span><output id="rotor-response" aria-live="off">Stopped</output>
                       </div>
                       <div>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 0 1 17.6-.6M21 14a9 9 0 0 1-17.6.6M3 5v5h5m13 9v-5h-5"/><circle cx="12" cy="12" r="1.6"/></svg>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5a9.3 9.3 0 0 1 17.5-1.3M21 14.5a9.3 9.3 0 0 1-17.5 1.3M3 4.8v4.7h4.7M21 19.2v-4.7h-4.7"/><circle cx="12" cy="12" r="2"/></svg>
                         <span>Rotation</span><output id="rotor-direction" aria-live="off">Stopped</output>
                       </div>
                       <div>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M6 8l-3 3 3 3M3 11c.8-1.7 4.4-3 9-3 5.4 0 9.5 1.8 9.5 4s-4.1 4-9.5 4c-1.7 0-3-.1-4.2-.4"/></svg>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v11m0 3v5M2.5 7.4V12h4.6M2.5 12c0-2.6 4.2-4.7 9.5-4.7s9.5 2.1 9.5 4.7-4.2 4.7-9.5 4.7c-3.1 0-5.6-.6-7.4-1.7"/></svg>
                         <span>Air torque</span><output id="rotor-torque" aria-live="off">Balanced</output>
                       </div>
                     </div>
@@ -291,19 +292,39 @@
           <div class="team-grid" lang="en">
             <article class="team-member" aria-labelledby="brookey-name">
               <div class="team-portrait"><span class="team-role" aria-label="CEO">CEO</span><img src="./assets/team/brookey-wu.webp?v=20261207-white-1" alt="Brookey Wu" width="1400" height="933" loading="lazy" decoding="async"></div>
-              <div class="team-info"><p class="team-position">Founder &amp; Chief Executive Officer</p><h3 id="brookey-name">Brookey Wu</h3><p class="team-bio">Owns the vision, fundraising and final pitch</p><ul class="team-tags" aria-label="Areas of focus"><li>Vision</li><li>Investor Pitch</li></ul></div>
+              <div class="team-info">
+                <p class="team-position">Founder &amp; Chief Executive Officer</p>
+                <h3 id="brookey-name">Brookey Wu</h3>
+                <p class="team-bio">As the CEO of MagSpin, I set our strategic direction, align the engineering, marketing and finance teams, and represent the company to investors and partners to ensure our product reaches the market and scales.</p>
+                <ul class="team-tags" aria-label="Areas of focus"><li>Strategy</li><li>Partnerships</li></ul>
+              </div>
             </article>
             <article class="team-member" aria-labelledby="henry-name">
               <div class="team-portrait"><span class="team-role" aria-label="CTO">CTO</span><img src="./assets/team/shuyi-liu.webp?v=20261207-white-1" alt="Henry Liu" width="1400" height="939" loading="lazy" decoding="async"></div>
-              <div class="team-info"><p class="team-position">Chief Technology Officer</p><h3 id="henry-name">Henry Liu</h3><p class="team-bio">Leads rotor design, aerodynamics and validation</p><ul class="team-tags" aria-label="Areas of focus"><li>Rotor Design</li><li>Testing</li></ul></div>
+              <div class="team-info">
+                <p class="team-position">Chief Technology Officer</p>
+                <h3 id="henry-name">Henry Liu</h3>
+                <p class="team-bio">As the CTO of MagSpin, I lead rotor design, run aerodynamic simulations and test prototypes to improve our turbine’s performance in weak, shifting urban winds.</p>
+                <ul class="team-tags" aria-label="Areas of focus"><li>Rotor Design</li><li>Testing</li></ul>
+              </div>
             </article>
             <article class="team-member" aria-labelledby="lucas-name">
               <div class="team-portrait"><span class="team-role" aria-label="CDO">CDO</span><img src="./assets/team/lucas-liang.webp?v=20261207-white-1" alt="Lucas Liang" width="998" height="1400" loading="lazy" decoding="async"></div>
-              <div class="team-info"><p class="team-position">Chief Design Officer</p><h3 id="lucas-name">Lucas Liang</h3><p class="team-bio">Shapes brand identity, website and product experience</p><ul class="team-tags" aria-label="Areas of focus"><li>Brand</li><li>Web &amp; UI</li></ul></div>
+              <div class="team-info">
+                <p class="team-position">Chief Design Officer</p>
+                <h3 id="lucas-name">Lucas Liang</h3>
+                <p class="team-bio">As the CDO of MagSpin, I oversee brand identity, website design, product experience and UI layout to shape a clear, consistent and user-friendly image for our project.</p>
+                <ul class="team-tags" aria-label="Areas of focus"><li>Brand</li><li>Web &amp; UI</li></ul>
+              </div>
             </article>
             <article class="team-member" aria-labelledby="cindy-name">
               <div class="team-portrait"><span class="team-role" aria-label="CBO">CBO</span><img src="./assets/team/chenxi-hu.webp?v=20261207-white-1" alt="Cindy Hu" width="1050" height="1400" loading="lazy" decoding="async"></div>
-              <div class="team-info"><p class="team-position">Chief Business Officer</p><h3 id="cindy-name">Cindy Hu</h3><p class="team-bio">Builds the business model, market and financial plan</p><ul class="team-tags" aria-label="Areas of focus"><li>Strategy</li><li>Partnerships</li></ul></div>
+              <div class="team-info">
+                <p class="team-position">Chief Business Officer</p>
+                <h3 id="cindy-name">Cindy Hu</h3>
+                <p class="team-bio">As the CBO of MagSpin, I oversee financial planning, pricing strategies, revenue projections, and fundraising to ensure our project's commercial viability.</p>
+                <ul class="team-tags" aria-label="Areas of focus"><li>Finance</li><li>Fundraising</li></ul>
+              </div>
             </article>
           </div>
           <blockquote class="team-quote" lang="en"><p>“One person can move fast. A complete team goes far.”</p></blockquote>

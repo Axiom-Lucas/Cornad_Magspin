@@ -202,16 +202,19 @@ test('visibility before fetch completion starts only after the first successful 
   h.releaseFetch();await h.ready();assert.equal(h.wind,true);h.frame();assert.equal(h.trace.advances[0].on,true);
 });
 
-for(const gate of ['Fetch','Parse'])test('leaving after real visibility during '+gate.toLowerCase()+' cancels pending auto start',async()=>{
+for(const gate of ['Fetch','Parse'])test('scrolling past during '+gate.toLowerCase()+' defers default wind until the loaded rotor is visible',async()=>{
   const h=viewer({['defer'+gate]:true});h.preload();h.visible(true);
   if(gate==='Parse')await h.parsed();else await nextTurn();
-  h.visible(false);h['release'+gate]();await h.ready();assert.equal(h.wind,false);
-  h.visible(true);h.drain();stopped(h);assert.equal(h.trace.parses,1);
+  h.visible(false);h['release'+gate]();await h.ready();h.drain();stopped(h);
+  assert.equal(h.trace.advances.length,0);
+  h.visible(true);h.frame();assert.equal(h.wind,true);assert.equal(h.trace.parses,1);
+  assert.deepEqual(h.trace.advances[0],{dt:0,on:true,speed:.5});
 });
 
-test('batched true then false visibility entries cancel pending auto start during loading',async()=>{
+test('batched intersection changes during loading do not cancel the first visible start',async()=>{
   const h=viewer({deferFetch:true});h.preload();h.visible([true,false]);h.releaseFetch();await h.ready();
-  h.visible(true);h.drain();stopped(h);
+  h.drain();stopped(h);assert.equal(h.trace.advances.length,0);
+  h.visible(true);h.frames(5);assert.equal(h.wind,true);assert.ok(h.state.omega>0);
 });
 
 for(const event of ['hidden','reduced','pagehide'])test(event+' during loading permanently cancels default wind',async()=>{
@@ -232,15 +235,44 @@ for(const action of ['toggle','speed','reset'])test('manual '+action+' before re
   assert.equal(h.elements['wind-speed'].value,action==='speed'?'-35':'50');
 });
 
-for(const event of ['offscreen','hidden','reduced','pagehide','context-loss'])test(event+' immediately stops rates and wind, without automatic restart',async()=>{
+test('scrolling away freezes the running rotor and wind trails; returning never integrates the gap',async()=>{
+  const h=await running(),flow=h.trace.flow.object,stops=h.trace.stopCalls.length;
+  for(const setting of [50,-75,-75]){
+    if(setting!==Number(h.elements['wind-speed'].value)){h.speed(setting);h.frames(60)}
+    const phase=h.state.phase,before=JSON.stringify(h.state),positions=flow.geometry.attributes.position.array.slice();
+    const advances=h.trace.advances.length,updates=h.trace.windUpdates.length;
+    h.visible(false);assert.equal(h.raf.size,0);
+    assert.equal(h.wind,true);assert.equal(h.elements['wind-toggle'].textContent,'Wind On');
+    assert.equal(h.elements['wind-speed'].value,String(setting));
+    h.frame(60000);
+    assert.equal(h.trace.advances.length,advances);assert.equal(h.trace.windUpdates.length,updates);
+    assert.equal(JSON.stringify(h.state),before);
+    assert.ok(flow.visible&&flow.geometry.drawRange.count>0);
+    assert.deepEqual(flow.geometry.attributes.position.array,positions);
+    h.visible([true,false,true]);assert.equal(h.raf.size,1);h.frame();
+    assert.equal(h.wind,true);assert.equal(h.trace.stopCalls.length,stops);
+    assert.deepEqual(h.trace.advances[advances],{dt:0,on:true,speed:setting/100});
+    assert.equal(JSON.stringify(h.state),before);
+    h.frames(3);assert.notEqual(h.state.phase,phase);
+  }
+  assert.equal(h.trace.parses,1);assert.equal(h.trace.maxRAF,1);
+});
+
+test('Wind On with a zero speed survives scrolling even after all motion has settled',async()=>{
+  const h=await running();h.speed(0);h.drain();assert.equal(h.state.omega,0);
+  h.visible(false);h.visible(true);h.drain();
+  assert.equal(h.wind,true);assert.equal(h.elements['wind-speed'].value,'0');
+  assert.equal(h.state.wind,0);assert.equal(h.trace.flow.object.visible,false);
+  h.speed(-35);h.frames(10);assert.ok(h.state.wind<0);
+});
+
+for(const event of ['hidden','reduced','pagehide','context-loss'])test(event+' immediately stops rates and wind, without automatic restart',async()=>{
   const h=await running(),phase=h.state.phase,local=h.state.cylinders.map(c=>c.phase),before=h.trace.stopCalls.length;
-  if(event==='offscreen')h.visible(false);
-  else if(event==='context-loss')assert.equal(h.contextLost().defaultPrevented,true);
+  if(event==='context-loss')assert.equal(h.contextLost().defaultPrevented,true);
   else if(event==='pagehide')h.pagehide();else h[event](true);
   stopped(h);assert.ok(h.trace.stopCalls.length>before);close(h.state.phase,phase);
   h.state.cylinders.forEach((c,i)=>close(c.phase,local[i]));
-  if(event==='offscreen')h.visible(true);
-  else if(event==='hidden'||event==='reduced')h[event](false);
+  if(event==='hidden'||event==='reduced')h[event](false);
   else if(event==='context-loss')h.elements['model-canvas'].fire('webglcontextrestored');
   h.visible(true);h.drain();stopped(h);
   assert.equal(h.mode,event==='context-loss'?'static':'webgl');assert.equal(h.trace.parses,1);
@@ -259,11 +291,26 @@ test('context loss during async parse cannot publish a late live engine or defau
   h.visible(false);h.visible(true);h.click('wind-toggle');h.drain();assert.equal(h.wind,false);assert.equal(h.trace.dynamics,undefined);
 });
 
-test('wind toggle guards hidden and offscreen viewers even when dispatched directly',async()=>{
-  const h=viewer();h.preload();h.visible(false);await h.ready();h.click('wind-toggle');assert.equal(h.wind,false);
-  h.visible(true);assert.equal(h.wind,false);h.click('wind-toggle');assert.equal(h.wind,true);
+test('wind toggle guards a hidden page even when dispatched directly',async()=>{
+  const h=await running();
   h.hidden(true);h.click('wind-toggle');stopped(h);assert.equal(h.elements['wind-toggle'].disabled,true);
-  h.hidden(false);h.drain();stopped(h);h.visible(false);h.click('wind-toggle');h.visible(true);h.drain();stopped(h);
+  h.hidden(false);h.drain();stopped(h);h.visible(false);h.visible(true);h.drain();stopped(h);
+});
+
+test('the wind controls can change the next visible settings without running an offscreen simulation',async()=>{
+  const h=await running(),steps=h.trace.advances.length,omega=h.state.omega;
+  h.visible(false);
+  assert.equal(h.elements['wind-toggle'].disabled,false);assert.equal(h.elements['wind-speed'].disabled,false);
+  h.speed(-65);h.click('wind-toggle');h.resize(390,570);h.frame(30000);
+  assert.equal(h.wind,false);assert.equal(h.raf.size,0);assert.equal(h.trace.advances.length,steps);
+  close(h.state.omega,omega);
+  h.visible(true);h.frame();assert.equal(h.wind,false);assert.equal(h.state.mode,'Coasting');
+  h.drain();stopped(h);
+  h.visible(false);h.click('wind-toggle');h.frame(30000);
+  assert.equal(h.wind,true);assert.equal(h.raf.size,0);assert.equal(h.state.wind,0);
+  h.visible(true);h.frames(10);
+  assert.equal(h.elements['wind-speed'].value,'-65');assert.ok(h.state.wind<0);
+  h.visible(false);h.click('reset');h.visible(true);h.drain();stopped(h);
 });
 
 test('normal manual Wind Off coasts; wind speed intervention never turns Wind Off back on',async()=>{
@@ -317,7 +364,10 @@ test('file/offline embedded mesh and fetch fallback retain the same 42-part engi
   }
 });
 
-test('without IntersectionObserver actual bounds, not eager loading, govern one-time wind',async()=>{
+test('without IntersectionObserver scroll bounds pause and resume only the selected wind',async()=>{
   const h=viewer({noIO:true,offscreen:true});await h.ready();h.drain();assert.equal(h.wind,false);
-  h.scroll(true);assert.equal(h.wind,true);h.frames(60);h.scroll(false);stopped(h);h.scroll(true);h.drain();stopped(h);
+  h.scroll(true);assert.equal(h.wind,true);h.speed(-40);h.frames(60);
+  h.scroll(false);assert.equal(h.raf.size,0);assert.equal(h.wind,true);
+  h.frame(90000);h.scroll(true);h.frame();assert.deepEqual(h.trace.advances.at(-1),{dt:0,on:true,speed:-.4});
+  h.click('wind-toggle');h.scroll(false);h.scroll(true);h.drain();stopped(h);
 });

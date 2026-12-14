@@ -237,6 +237,8 @@ function verifyCoordinates(canvas, index) {
     close(context.dots[line].x, paths[line].points[index][0]);
     close(context.dots[line].y, paths[line].points[index][1]);
     assert.equal(context.dots[line].color, paths[line].color);
+    assert.ok(context.paths.some(stroke => stroke.color === paths[line].color + '2b' && stroke.width > 2.5),
+      'The current sample has a translucent outer ring matching its series.');
     assert.ok(context.dots[line].radius >= 1.75, 'Highlight the current sample, including the initial torque, in CSS pixels.');
   });
 }

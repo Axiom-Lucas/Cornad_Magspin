@@ -16,14 +16,16 @@
   // Preloading is not visibility. The first offscreen observation must keep this pending.
   let autoWindPending=!document.hidden&&!motion.matches;
 
-  function canRun(){return mode==='webgl'&&Boolean(engine)&&!document.hidden&&!motion.matches&&inView}
+  // The controls can still be on screen when the canvas above them is not.
+  // Wind is a user setting; inView only gates simulation and initial start.
+  function windAvailable(){return mode==='webgl'&&Boolean(engine)&&!document.hidden&&!motion.matches}
   function maybeStartWind(){
     if(document.hidden||motion.matches)autoWindPending=false;
-    if(!autoWindPending||!canRun())return;
-    autoWindPending=false;state.speed=50;state.wind=true;notice='';updateWindUI();invalidate();
+    if(!autoWindPending||!inView||!windAvailable())return;
+    autoWindPending=false;state.speed=50;state.wind=true;notice='';
   }
   function updateWindUI(){
-    const available=canRun();
+    const available=windAvailable();
     if(windToggle){
       windToggle.disabled=!available;
       windToggle.setAttribute('aria-pressed',String(state.wind));
@@ -44,6 +46,7 @@
       if(mode==='static')text='3D wind requires WebGL. The real CAD preview remains available.';
       else if(mode!=='webgl')text='Wind will be available when the 3D model loads.';
       else if(motion.matches)text='Continuous motion is disabled by your reduced-motion setting.';
+      else if(state.wind&&!inView)text='Wind is on. Animation pauses while the rotor is out of view.';
       else if(state.wind)text=state.speed===0?'Wind is on · still air.':'Wind is on · flowing '+(state.speed>0?'right':'left')+'.';
       else if(notice)text=notice;
       // The switch and signed readout already show routine changes visually.
@@ -64,6 +67,10 @@
   }
   function schedule(){if(!frame&&!document.hidden)frame=requestAnimationFrame(tick)}
   function invalidate(){dirty=true;schedule()}
+  function pauseFrames(){
+    if(frame)cancelAnimationFrame(frame);
+    frame=0;lastTime=null; // Never integrate time spent scrolling through the other sections.
+  }
   function hardStop(message,restPose=false){
     autoWindPending=false;state.wind=false;notice=message||'';engine?.stop(restPose);updateWindUI();invalidate();
   }
@@ -71,22 +78,22 @@
     frame=0;
     if(document.hidden){lastTime=null;return}
     const dt=lastTime===null?0:clamp((now-lastTime)/1000,0,.25);lastTime=now;
-    const moving=engine?engine.step(dt):false;
+    const moving=engine&&inView&&engine.step(dt);
     if(engine&&(dirty||moving)){engine.draw();dirty=false}
     if(moving)schedule();else lastTime=null;
   }
   $('reset').onclick=()=>{hardStop('',true);state.zoom=1;engine?.homeAngle();invalidate()};
   windToggle?.addEventListener('click',()=>{
     autoWindPending=false;
-    if(!canRun())return;
-    state.wind=!state.wind;notice='';updateWindUI();invalidate();
+    if(!windAvailable())return;
+    state.wind=!state.wind;notice='';updateWindUI();if(inView)invalidate();
   });
   windSpeed?.addEventListener('input',()=>{
-    autoWindPending=false;state.speed=clamp(Number(windSpeed.value)||0,-100,100);notice='';updateWindUI();invalidate();
+    autoWindPending=false;state.speed=clamp(Number(windSpeed.value)||0,-100,100);notice='';updateWindUI();if(inView)invalidate();
   });
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){
-      hardStop('Wind stopped while away. Turn it on to continue.');cancelAnimationFrame(frame);frame=0;lastTime=null;
+      hardStop('Wind stopped while away. Turn it on to continue.');pauseFrames();
     }else{updateWindUI();invalidate()}
   });
   window.addEventListener('pagehide',()=>hardStop('Wind stopped while away. Turn it on to continue.'));
@@ -95,9 +102,11 @@
     updateWindUI();invalidate();
   });
   function visibility(visible){
-    const wasVisible=inView;inView=visible;
-    if(wasVisible&&!inView)hardStop('Wind stopped outside the viewer. Turn it on to continue.');
-    else{updateWindUI();maybeStartWind()}
+    if(inView===visible)return;
+    inView=visible;
+    if(!inView)pauseFrames();
+    else if(engine){maybeStartWind();invalidate()}
+    updateWindUI();
   }
   function checkVisibility(){
     const rect=port.getBoundingClientRect();
@@ -116,7 +125,7 @@
     const live=next==='webgl';cameraButtons.forEach(key=>$(key).disabled=!live);
     canvas.tabIndex=live?0:-1;canvas.setAttribute('aria-hidden',String(!live));
     $('posters').setAttribute('aria-hidden',String(live));
-    if(!live)state.wind=false;
+    if(live)maybeStartWind();else state.wind=false;
     updateWindUI();
   }
   function from64(s){const b=atob(s),v=new Uint8Array(b.length);for(let i=0;i<b.length;i++)v[i]=b.charCodeAt(i);return v.buffer}
@@ -158,12 +167,12 @@
       lamp.scale.set(width,height,1);
       studio.add(lamp);
     }
-    softbox(78,0,8,18,4.1,0xfffaf4);
-    softbox(124,-1,1.4,23,9,0xffffff);
-    softbox(-37,0,5,20,1.7,0xd6edff);
-    softbox(-121,-2,2.5,19,10,0xdcfff7);
-    softbox(161,5,11,10,1.8,0xf2f6ff);
-    softbox(207,5,2,11,3.2,0xfffcf7);
+    softbox(78,0,7,18,3.2,0xffe6ca);
+    softbox(124,-1,1.4,23,6.8,0xe4f6ff);
+    softbox(-37,0,6,20,1.9,0xc1e3ff);
+    softbox(-121,-2,2.5,19,7.4,0xd4fcff);
+    softbox(161,5,11,10,1.8,0xe5efff);
+    softbox(207,5,2,11,3.2,0xffe8cf);
     const env=pmrem.fromScene(studio,.035);
     studio.children.forEach(lamp=>lamp.material.dispose());
     panel.dispose();pmrem.dispose();
@@ -182,45 +191,76 @@
       return shade * (1.0 - smoothstep(.7, 2.3, fwidth(x)));
     }
   `;
+  // A soft vertical reflection reveals the changing curvature of the graphite
+  // sheets. Use the actual view-space normals, not a stripe painted on the CAD.
+  function graphiteFinish(shader){
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 eye = normalize(vViewPosition);
+      vec3 reflection = reflect(-eye, normal);
+      float ribbon = 1. - smoothstep(.02, .45, abs(reflection.x + .32 * reflection.z));
+      float grazing = 1. - clamp(dot(normal, eye), 0., 1.);
+      outgoingLight += vec3(.036, .051, .064) * ribbon * ribbon
+                     + vec3(.085, .115, .13) * grazing * grazing * grazing;
+      #include <opaque_fragment>
+    `);
+  }
   // Shade the existing plate, drive and bearing edges in part coordinates.
   // Only side-wall normals bend towards the light; the CAD outline is unchanged.
   function machinedMetal(shader,ends,axes){
     shader.uniforms.metalEnds={value:ends};
     if(axes)shader.uniforms.plateAxes={value:axes};
-    shader.vertexShader=shader.vertexShader.replace('#include <common>',
-      '#include <common>\nvarying vec4 metalPoint;').replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nmetalPoint = vec4(position, abs(normal.y));');
+    shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+        varying vec4 metalPoint;
+        ${axes?'varying float panelSpan;':''}`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        metalPoint = vec4(position, abs(normal.y));
+        ${axes?'panelSpan = dot(mat3(modelMatrix) * position, vec3(.52, 0., .85));':''}`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
         varying vec4 metalPoint;
         uniform vec2 metalEnds;
-        ${axes?'uniform vec3 plateAxes[4];':''}
+        ${axes?'uniform vec3 plateAxes[4]; varying float panelSpan;':''}
         ${grainGLSL}`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
         float satin = grain(${axes?'dot(metalPoint.xyz, vec3(.83, .42, .56))':'metalPoint.y'});
         vec2 gaps = vec2(metalPoint.y - metalEnds.x, metalEnds.y - metalPoint.y);
         float edge = min(gaps.x, gaps.y);
         float sideWall = 1. - smoothstep(.15, .72, metalPoint.w);
-        float bevel = sideWall * (1. - smoothstep(0., .0012 + min(.001, fwidth(edge)), edge));
-        roughnessFactor += satin * .07 - .085 * bevel;
+        float bevel = sideWall * (1. - smoothstep(0., .001 + min(.001, fwidth(edge)), edge));
+        roughnessFactor += satin * .055 - .10 * bevel;
         diffuseColor.rgb *= 1.0 + satin * .10;
       `)
       .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+        ${axes?`
+        // Tight concave walls are drilled holes. Estimate signed curvature from
+        // the interpolated CAD normals so even the tiny recesses stay distinct.
+        vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition);
+        float bore = sideWall * smoothstep(80., 300., max(
+          dot(dx, dFdx(normal)) / max(dot(dx, dx), 1e-10),
+          dot(dy, dFdy(normal)) / max(dot(dy, dy), 1e-10)));
+        `:''}
         // All of the assembly's local vertical axes remain parallel to world Y.
         normal = normalize(normal + viewMatrix[1].xyz * sign(gaps.x - gaps.y) * bevel * .85);
       `)
       .replace('#include <opaque_fragment>',`
         float grazing = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
-        outgoingLight += vec3(.26, .32, .34) * bevel * (.25 + grazing * grazing);
         ${axes?`
+        // A fixed studio panel sweeps across the flat carrier as it turns.
+        float sweep = smoothstep(-.22, .18, panelSpan);
+        float band = 1. - smoothstep(.01, .13, abs(panelSpan - .04));
+        vec3 panel = mix(vec3(.38, .48, .59), vec3(1.05, 1.02, .97), sweep);
+        panel += vec3(.57, .54, .48) * band;
+        outgoingLight *= mix(panel, vec3(1.), sideWall);
+        outgoingLight += vec3(.34, .40, .43) * bevel * (.38 + grazing * grazing);
         // Local occlusion falls off from the four CAD shaft centres.
         float gap = 1.;
         for (int i = 0; i < 4; i++) {
           gap = min(gap, distance(metalPoint.xz, plateAxes[i].xz));
         }
-        outgoingLight *= mix(.33, 1., smoothstep(.004, .015, gap));
+        outgoingLight *= mix(.23, 1., smoothstep(.004, .016, gap)) * (1. - .84 * bore);
         `:`
         // The upper shoulder of the motor and bearing housings meets the carrier.
-        outgoingLight *= 1. - .52 * sideWall * (1. - smoothstep(0., .008, gaps.y));
+        outgoingLight += vec3(.27, .33, .36) * bevel * (.3 + grazing * grazing);
+        outgoingLight *= 1. - .62 * sideWall * (1. - smoothstep(0., .009, gaps.y));
         `}
         #include <opaque_fragment>
       `);
@@ -247,7 +287,7 @@
     let dead=false;
     canvas.addEventListener('webglcontextlost',event=>{
       event.preventDefault();dead=true;hardStop('');engine=null;
-      cancelAnimationFrame(frame);frame=0;lastTime=null;setMode('static','Static preview · 3D unavailable');
+      pauseFrames();setMode('static','Static preview · 3D unavailable');
     });
     const bytes=await meshBytes(),gltf=await new Promise((ok,bad)=>new T.GLTFLoader().parse(bytes,'',ok,bad));
     if(dead){renderer.dispose();return}
@@ -255,17 +295,24 @@
     const parts=[];
     // Runtime finishes only; preserve the supplied mesh and witness marks.
     const finishes={
-      ceramic:[.75,.32],graphite:[.48,.46],titanium:[.78,.36],
-      nickel:[.75,.31],silver:[.74,.34],copper:[.73,.27],steel:[.75,.31]
+      ceramic:[.76,.34],graphite:[.56,.36],titanium:[.82,.32],
+      nickel:[.79,.30],silver:[.74,.34],copper:[.78,.3],steel:[.8,.28],
+      carbon:[.6,.33],cap:[.64,.32]
     };
     gltf.scene.traverse(node=>{
       if(!node.isMesh||!Array.isArray(node.userData.explode))return;
       const box=new T.Box3().setFromObject(node);if(box.isEmpty())return;
       const surface=node.userData.materialKey,finish=finishes[surface];
       if(finish)[node.material.metalness,node.material.roughness]=finish;
-      if(surface==='graphite')node.material.color.setHex(0x37444d);
-      if(surface==='ceramic')node.material.color.setHex(0x29afaa);
-      if(surface==='titanium')node.material.color.setHex(0x9baeb6);
+      if(surface==='graphite'){
+        node.material.color.setHex(0x303f4b);
+        node.material.onBeforeCompile=graphiteFinish;
+        node.material.customProgramCacheKey=()=>'magspin-graphite-v6';
+      }
+      if(surface==='ceramic')node.material.color.setHex(0x25aba3);
+      if(surface==='titanium')node.material.color.setHex(0x8a9ea9);
+      if(surface==='nickel')node.material.color.setHex(0x83939d);
+      if(surface==='carbon')node.material.color.setHex(0x46535c);
       node.castShadow=true;node.receiveShadow=true;
       parts.push({node,box,kind:node.userData.kind,carried:false});
     });
@@ -283,6 +330,9 @@
       // Surface witness marks make an otherwise symmetric cylinder's own rotation visible.
       // They follow its CAD coordinates; no mesh is added.
       const material=part.node.material.clone();
+      // An implicit scene environment would override the roller-only intensity.
+      material.envMap=scene.environment;
+      material.envMapIntensity=.86;
       material.onBeforeCompile=shader=>{
         shader.uniforms.cylinderCenter={value:new T.Vector3(center.x,0,center.z)};
         shader.uniforms.cylinderEnds={value:[part.box.min.y,part.box.max.y]};
@@ -298,7 +348,7 @@
           float darkMark = smoothstep(0.988, 0.998, dot(surfaceDirection, vec2(-0.5885, 0.8085)));
           float fineMark = smoothstep(0.993, 0.999, dot(surfaceDirection, vec2(-0.5885, -0.8085)));
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.32, darkMark * cylinderSide * 0.75);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.91, 0.86), (lightMark * 0.8 + fineMark * 0.45) * cylinderSide);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.61, .85, .79), (lightMark * .8 + fineMark * .45) * cylinderSide);
           // Contact shade where the end plates meet the cylinder wall.
           float endGap = max(0., min(cylinderSurface.y - cylinderEnds.x, cylinderEnds.y - cylinderSurface.y));
           diffuseColor.rgb *= 1.0 - .16 * cylinderSide * (1.0 - smoothstep(0., .046, endGap));
@@ -326,18 +376,22 @@
           #include <opaque_fragment>
         `);
       };
-      material.customProgramCacheKey=()=>'magspin-cylinder-satin-v5';
+      material.customProgramCacheKey=()=>'magspin-cylinder-satin-v6';
       part.node.material=material;
       return {pivot,center,assembly:part.node.userData.rotorAssembly};
     });
     const plateAxes=[shaftCenter,...spins.map(spin=>spin.center)];
     for(const {node,box} of parts){
       const plate=node.userData.materialKey==='titanium';
-      if(!plate&&!['nickel','steel','silver'].includes(node.userData.materialKey))continue;
+      if(!plate&&!['nickel','steel','silver','carbon','cap'].includes(node.userData.materialKey))continue;
       // Separate per-part bounds, but share one compiled program per finish.
       const material=node.material.clone(),ends=[box.min.y,box.max.y];
+      if(node.name.endsWith('-bearing')){
+        material.color.setHex(0xc6cfd1);
+        material.metalness=.9;material.roughness=.23;
+      }
       material.onBeforeCompile=shader=>machinedMetal(shader,ends,plate?plateAxes:null);
-      material.customProgramCacheKey=()=>plate?'magspin-plate-v3':'magspin-drive-v3';
+      material.customProgramCacheKey=()=>plate?'magspin-plate-v6':'magspin-drive-v6';
       node.material=material;
     }
     const mainDrive=new Set(['drive-16-belt-pulley','drive-37-transmission-part','drive-38-belt-pulley','drive-39-belt-pulley']);
@@ -429,7 +483,7 @@
     }
     function step(dt){
       if(dead)return false;
-      if(document.hidden||motion.matches||!inView){stop(false);return false}
+      if(document.hidden||motion.matches){stop(false);return false}
       const wasMoving=simulationActive;
       simulationActive=dynamics.advance(dt,state.wind,state.speed/100);
       pose();
@@ -451,7 +505,7 @@
       event.preventDefault();
     };
     if(window.ResizeObserver)new ResizeObserver(()=>{fit();invalidate()}).observe(port);else window.addEventListener('resize',()=>{fit();invalidate()});
-    fit();setMode('webgl','Live 3D · '+parts.length+' parts');maybeStartWind();invalidate();
+    fit();setMode('webgl','Live 3D · '+parts.length+' parts');invalidate();
   }
   updateWindUI();
   let launched=false,observer;
