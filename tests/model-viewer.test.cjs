@@ -391,7 +391,10 @@ test('one scan waits for enough of the actual viewport, can replay at rest, and 
   assert.ok(beam.hidden);
   h.visible({isIntersecting:true,intersectionRatio:.05});h.frames(4);
   assert.ok(h.wind);assert.ok(beam.hidden);
-  h.visible(true);h.frames(26);
+  assert.ok(h.observers.some(o=>o.config.threshold?.includes(.32)),'observe the crossing as well as checking the ratio');
+  h.visible({isIntersecting:true,intersectionRatio:.31});h.frames(4);
+  assert.ok(beam.hidden);
+  h.visible({isIntersecting:true,intersectionRatio:.32});h.frames(26);
   assert.ok(!beam.hidden&&parseFloat(beam.style.top)>0);
   h.frames(60);assert.ok(beam.hidden);
   h.visible(false);h.visible(true);h.frames(12);assert.ok(beam.hidden);
@@ -402,6 +405,27 @@ test('one scan waits for enough of the actual viewport, can replay at rest, and 
   assert.ok(beam.hidden&&h.elements.effects.hidden);
   h.reduced(false);h.drain();assert.ok(beam.hidden);
   assert.equal(h.trace.maxRAF,1);
+});
+
+test('automatic scan and replay ease in and out, fading the beam over a 1.35 s pass',async()=>{
+  const h=viewer(),beam=h.elements['scan-beam'];
+  h.preload();h.visible(true);await h.ready();
+  for(const replay of [false,true]){
+    if(replay)h.click('replay-scan');
+    h.frame(); // The first RAF after idle establishes the clock.
+    const top=()=>parseFloat(beam.style.top),alpha=()=>Number(beam.style.opacity);
+    const points=[],opacity=[];
+    for(let i=0;i<=54;i++){
+      if(i)h.frame(25);
+      points.push(top());opacity.push(alpha());
+    }
+    // Compare equal 200 ms intervals without prescribing the easing curve.
+    const travel=[4,23,42].map(i=>points[i+8]-points[i]);
+    assert.ok(travel.every(d=>d>0)&&travel[1]>Math.max(travel[0],travel[2]));
+    assert.ok(0<opacity[4]&&opacity[4]<opacity[27]);
+    assert.ok(0<opacity[50]&&opacity[50]<opacity[27]);
+    h.frame(25);assert.ok(beam.hidden);assert.ok(h.wind);
+  }
 });
 
 test('light trails use the live pose, survive the viewport pause and fade independently of airflow',async()=>{

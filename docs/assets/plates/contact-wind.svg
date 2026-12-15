@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 180" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="wind" gradientUnits="userSpaceOnUse" x1="0" x2="960">
+      <stop stop-color="#b6f3d8" stop-opacity="0"/>
+      <stop offset=".32" stop-color="#b6f3d8" stop-opacity=".17"/>
+      <stop offset=".65" stop-color="#c6ffe4" stop-opacity=".34"/>
+      <stop offset=".86" stop-color="#b6f3d8" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#b6f3d8" stop-opacity="0"/>
+    </linearGradient>
+    <style>path { vector-effect: non-scaling-stroke; }</style>
+  </defs>
+  <g fill="none" stroke="url(#wind)">
+    <path opacity=".35" d="M0 23 C141 34 200 111 336 111 S599 18 743 18 Q853 18 960 79"/>
+    <path opacity=".58" d="M0 53 C137 59 204 116 332 116 S601 35 733 35 Q843 35 960 92"/>
+    <path opacity=".9" d="M0 78 C137 81 209 121 328 121 S599 49 729 49 Q834 49 960 100"/>
+    <path d="M0 100 C136 100 211 126 321 126 S588 60 723 60 Q830 60 960 107"/>
+    <path opacity=".78" d="M0 120 C136 118 210 132 309 132 S578 70 722 70 Q830 70 960 114"/>
+    <path opacity=".55" d="M0 140 C117 132 196 140 286 140 S564 83 728 83 Q846 83 960 123"/>
+    <path opacity=".36" d="M0 161 C118 147 175 151 255 151 S542 102 744 102 Q854 102 960 139"/>
+  </g>
+</svg>

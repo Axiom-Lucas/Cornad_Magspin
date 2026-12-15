@@ -12,6 +12,7 @@
   const feedback=$('rotor-feedback'),response=$('rotor-response'),direction=$('rotor-direction'),torque=$('rotor-torque');
   const cameraButtons=['left','right','near','far'];
   let engine=null,mode='poster',offlinePromise;
+  const scanThreshold=.32;
   let frame=0,lastTime=null,dirty=true,inView=false,scanInView=false,notice='';
   // Preloading is not visibility. The first offscreen observation must keep this pending.
   let autoWindPending=!document.hidden&&!motion.matches;
@@ -103,7 +104,7 @@
   });
   function visibility(visible,ratio){
     // Wait for a useful view, not the first few pixels of the lazy-loaded canvas.
-    const ready=visible&&ratio>=.48;
+    const ready=visible&&ratio>=scanThreshold;
     if(ready&&!scanInView&&engine)invalidate();
     scanInView=ready;
     if(inView===visible)return;
@@ -120,7 +121,7 @@
   if('IntersectionObserver' in window){
     new IntersectionObserver(entries=>{
       for(const entry of entries)visibility(entry.isIntersecting&&entry.intersectionRatio>0,entry.intersectionRatio);
-    },{threshold:[0,.01,.48]}).observe(port);
+    },{threshold:[0,.01,scanThreshold]}).observe(port);
   }else{
     checkVisibility();window.addEventListener('scroll',checkVisibility,{passive:true});window.addEventListener('resize',checkVisibility);
   }
@@ -299,7 +300,7 @@
         shader.fragmentShader=`
           uniform vec2 studioSweep;
           uniform float studioZoom;
-          uniform vec2 studioCut;
+          uniform vec3 studioCut; // beam position, inverse buffer height, fade
           varying vec3 scanPoint;
         `+shader.fragmentShader.replace('#include <opaque_fragment>',`
           if(studioCut.x < 1.1){
@@ -318,8 +319,8 @@
             float faceLight = clamp(.45 + dot(normal,vec3(-.34,.4,.1)),0.,1.);
             vec3 blueprint = mix(vec3(.006,.042,.066),vec3(.04,.25,.265),faceLight);
             blueprint += vec3(.11,.57,.52)*meshInk + vec3(.17,.86,.8)*edgeInk;
-            outgoingLight = mix(outgoingLight,blueprint,smoothstep(-.012,.018,distanceToBeam));
-            outgoingLight += vec3(.15,1.4,1.15)*exp(-abs(distanceToBeam)*70.);
+            outgoingLight = mix(outgoingLight,blueprint,studioCut.z*smoothstep(-.012,.018,distanceToBeam));
+            outgoingLight += vec3(.12,1.12,.92)*studioCut.z*exp(-abs(distanceToBeam)*70.);
           }
           #include <opaque_fragment>
         `);
@@ -462,7 +463,7 @@
       material.customProgramCacheKey=()=>plate?'magspin-plate-v6':'magspin-drive-v6';
       node.material=material;
     }
-    const uniforms={studioSweep:{value:[0,0]},studioZoom:{value:1},studioCut:{value:[2,1]}};
+    const uniforms={studioSweep:{value:[0,0]},studioZoom:{value:1},studioCut:{value:[2,1,0]}};
     bindStudio(parts,uniforms);
     const mainDrive=new Set(['drive-16-belt-pulley','drive-37-transmission-part','drive-38-belt-pulley','drive-39-belt-pulley']);
     for(const part of parts){

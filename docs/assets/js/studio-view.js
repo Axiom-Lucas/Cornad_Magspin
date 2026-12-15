@@ -120,11 +120,14 @@
       });
     }
 
+    const scanDuration=1.35;
+    const ease=t=>t*t*(3-2*t);
     function endScan(){
-      scanning=false;cut[0]=2;beam.hidden=true;
+      scanning=false;cut[0]=2;cut[2]=0;beam.hidden=true;
     }
     function startScan(){
-      pending=false;scanning=true;elapsed=0;beam.hidden=false;
+      pending=false;scanning=true;elapsed=0;
+      beam.style.opacity='0';beam.hidden=false;
     }
     on(get('replay-scan'),'click',()=>{
       close();
@@ -135,10 +138,13 @@
       if(scanning){
         // Do not skip the transition on the very first shader compilation.
         elapsed+=Math.min(dt,.1);
-        const t=Math.min(1,elapsed/1.18);
-        cut[0]=t*1.08-.04;
+        const t=Math.min(1,elapsed/scanDuration);
+        // Use one clock for the surface and beam, including the first frame
+        // over an already visible metal model. Scroll only triggers the scan.
+        cut[0]=ease(t);
+        cut[2]=ease(Math.min(1,Math.min(t,1-t)/.18));
         beam.style.top=(cut[0]*100)+'%';
-        beam.style.opacity=String(Math.min(1,t*10,(1-t)*10));
+        beam.style.opacity=String(.8*cut[2]);
         if(t===1)endScan();
       }
       if(enabled.volume&&wind)volume.update(dt,wind,camera,phase);
