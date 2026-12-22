@@ -1,0 +1,79 @@
+/* Three illustrated spreads between Product and Research. */
+#advantage {
+  display:grid;place-items:center;min-height:var(--screen);
+  background:#f1f6f4;color:#152e2c;color-scheme:light;
+}
+.advantage-layout {
+  width:var(--content-width);max-width:1720px;
+  box-sizing:border-box;min-height:var(--screen);
+  padding-block:clamp(18px,3.6vh,52px) clamp(8px,1.6vh,24px);
+  display:grid;grid-template-rows:auto repeat(3,minmax(min-content,1fr));
+}
+.advantage-heading {
+  display:flex;align-items:baseline;justify-content:space-between;gap:20px;
+  margin-bottom:clamp(12px,2vh,32px);
+}
+#advantage-title {
+  font:420 clamp(40px,min(5vw,7.6vh),92px)/1 var(--serif);
+  letter-spacing:-.052em;margin:0;
+}
+#advantage-title em {color:#087363;font-weight:400}
+.advantage-row {
+  display:grid;align-items:center;grid-template-columns:42fr 54fr;gap:4%;
+  padding-block:clamp(12px,1.85vh,27px);border-top:1px solid #c9dad5;
+}
+.advantage-row:nth-of-type(even) {grid-template-columns:54fr 42fr}
+.advantage-row:nth-of-type(even) .advantage-images {grid-area:1/1}
+.advantage-row p {
+  font:400 clamp(15px,min(1.23vw,2.25vh),23px)/1.52 var(--sans);
+  color:#354b48;margin:0;letter-spacing:-.012em;text-wrap:pretty;
+}
+.advantage-row strong {font-weight:700;color:#103c34}
+.advantage-images {
+  display:grid;grid-template-columns:1fr 1fr;gap:clamp(8px,1vw,18px);
+  align-self:stretch;min-height:126px;min-width:0;
+}
+.advantage-images a {
+  position:relative;overflow:hidden;container-type:size;
+  display:grid;place-items:center;background:white;min-width:0;
+  border-radius:4px;color:#152e2c;text-decoration:none;
+}
+.advantage-images a::after {
+  content:"";position:absolute;right:10px;top:10px;width:13px;height:13px;
+  background:currentColor;clip-path:polygon(8% 80%,70% 18%,18% 18%,18% 5%,95% 5%,95% 82%,82% 82%,82% 29%,18% 92%);
+  transition:transform .2s;opacity:.8;
+}
+.advantage-images a:is(:hover,:focus-visible)::after {transform:translate(2px,-2px)}
+.advantage-images a:is(:hover,:focus-visible) {outline:2px solid #087363;outline-offset:2px}
+.advantage-images img {display:block;width:100%;height:100%;object-fit:contain}
+.advantage-images > a > img {position:absolute;inset:0}
+.advantage-images .advantage-flow,.advantage-images .advantage-policy {background:#072b33;color:#fff}
+/* Keep the flow arrows visible in tall previews and wide desktop windows. */
+.advantage-flow img {
+  object-fit:cover;margin:auto;max-width:193cqh;max-height:80cqw;
+}
+.advantage-images .advantage-rotor {background:radial-gradient(ellipse at 35% 20%,#faffff,#c5dad9)}
+.advantage-rotor img {object-fit:cover;object-position:50% 13%}
+.advantage-site img {object-fit:cover}
+.advantage-images .advantage-site {color:white}
+.advantage-images .advantage-paper {
+  grid-template-columns:54% 46%;align-content:center;
+}
+.paper-citation {display:grid;gap:min(4cqh,2cqw);padding-left:5cqw}
+.paper-citation span,.paper-citation small {font:500 min(4.15cqw,7.6cqh)/1.25 var(--sans);color:#46615c}
+.paper-citation span {color:#007562;font-weight:640}
+.paper-citation cite {font:450 min(6.6cqw,11.8cqh)/1.04 var(--serif);letter-spacing:-.035em}
+.paper-figure {position:relative;overflow:hidden;width:min(43cqw,71cqh);aspect-ratio:.9}
+.paper-figure img {position:absolute;left:0;top:0;width:310%;height:auto;max-width:none}
+@media (max-width:1100px) {
+  .advantage-layout {width:calc(100% - 40px)}
+  .advantage-row {gap:3%}
+  .advantage-row p {font-size:clamp(14px,1.52vw,16px);line-height:1.45}
+  .site-header .toplinks {gap:1.9vw}
+  #top .toplinks {gap:2vw}
+}
+@media (max-height:705px) {
+  .advantage-row p {font-size:clamp(13px,2.1vh,15px);line-height:1.38}
+  .advantage-row {padding-block:9px}
+  .advantage-images {min-height:112px}
+}

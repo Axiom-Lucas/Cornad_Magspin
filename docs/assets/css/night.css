@@ -1,0 +1,87 @@
+/* MagSpin night edition. Shared palette and typography for the dark chapters. */
+:root {
+  color-scheme:dark;
+  --page:#030508;
+  --ink:#f6f8fa;
+  --muted:#abb5c1;
+  --line:#28303a;
+  --mint:#9dccff;
+}
+html,.home-page,.home-page .paper-wrap,.home-page .content-panel {background:var(--page);color:var(--ink)}
+::selection {background:#b2d8ff;color:#070c12}
+.home-page a:focus-visible {outline-color:#99c7ff}
+.home-page .site-header:not([data-page=model],[data-page=product],[data-page=advantage],[data-page=applications]) {
+  background:#020305;color:#fff;box-shadow:0 1px 0 #ffffff1c;
+}
+.site-header .toplinks a,.footer-row>a:last-child {
+  font:630 clamp(11px,.88vw,14px)/1.3 var(--sans);text-transform:uppercase;letter-spacing:.065em;
+}
+.site-header .toplinks a {color:#bec5ce}
+.home-page .site-header .toplinks a:is([aria-current],:hover) {color:white}
+.site-header .toplinks a::after {height:2px;border-radius:0}
+/* Keep the original navigation on the full-width opening scene. */
+.home-page .site-header[data-hero-nav],
+.site-header[data-page]:not([data-hero-nav]) + main #top .topbar {visibility:hidden}
+#top {position:relative;height:var(--screen);--mint:#c4eed3}
+#top .home-hero {
+  position:absolute;inset:calc(0px - var(--nav-height)) 0 0;
+  padding-inline:clamp(20px,5.6vw,100px);
+}
+/* Blend the aurora with the full-bleed background, without a bounded overlay. */
+#hero-canvas {z-index:-2;opacity:.65}
+#top .hero-inner {height:100%;min-height:0;max-width:1200px}
+.topbar .wordmark {display:inline-flex;align-items:center;gap:.24em;flex:none;padding:0}
+/* Both navigation bars use the same transparent mark in their text color. */
+.hero-emblem {
+  flex:none;height:1em;aspect-ratio:721 / 500;transform:translateY(-.09em);
+  background:currentColor;mask:url("../brand/magspin-emblem.svg") center / contain no-repeat;
+}
+#top .hero-words {padding-bottom:clamp(38px,7vh,84px)}
+#top .hero-words h1 {font-size:min(7.7vw,106px)}
+#hero-rotor {
+  pointer-events:none;opacity:0;transition:opacity .65s ease;
+  mask-image:linear-gradient(transparent,#000 16%,#000 59%,#0004 86%,transparent);
+}
+#hero-rotor.ready {opacity:1}
+.home-hero:not(:has(#hero-rotor.ready))::before {
+  content:"";position:absolute;z-index:-1;inset:12% 0 17%;
+  background:url("../plates/rotor-detail.webp") 90% 50% / auto 98% no-repeat;
+  filter:grayscale(.7) brightness(.68) hue-rotate(30deg);opacity:.85;
+}
+
+#story .content-panel,#team .team-panel {
+  background:#040609;color:var(--ink);
+}
+.home-page .editorial-title,#team .team-heading h2 {
+  font-family:var(--sans);font-weight:650;letter-spacing:-.04em;text-transform:uppercase;
+}
+#story .content-panel {background:radial-gradient(ellipse at 15% 50%,#111922 0%,#040609 51%)}
+#story .story-video {
+  display:block;border:0;aspect-ratio:16 / 9;width:100%;height:auto;
+  max-width:calc((var(--screen) - 8vh) * 16 / 9);justify-self:center;background:#000;
+}
+#story .story-heading .editorial-title {font-size:clamp(38px,4vw,84px)}
+.brand-lockup img {filter:grayscale(1) invert(1) contrast(1.2);mix-blend-mode:screen}
+#team .team-heading h2 {font-size:clamp(24px,min(3.1vw,4.6vh),60px);line-height:1.05}
+#team .team-heading h2 em,#contact em {font-style:normal;font-weight:inherit;color:#a8b4c1}
+#team .team-member {background:#0b0f14;border:1px solid #242c35;border-radius:2px;box-shadow:none}
+#team .team-portrait {border-color:#242c35}
+.team-role {background:#060c14de;border:0;border-radius:1px;color:#fff}
+.team-position {color:#b1c2d4}
+#team .team-info h3,.contact-grid h3 {font-family:var(--sans);font-weight:590;letter-spacing:-.035em}
+#team .team-info h3 {font-size:clamp(19px,1.7vw,31px)}
+#team .team-bio {color:#b5bfcb}
+.team-tags li {color:#c5d6e9;background:#18202a;border-radius:2px}
+.team-quote p {font-family:var(--sans);font-style:normal;color:#c0cbd8;letter-spacing:-.02em}
+#team .team-quote p {font-size:clamp(14px,1.8vh,22px)}
+#contact .contact-panel {background:radial-gradient(ellipse at 80% 0%,#142130,#030508 68%)}
+#contact .contact-panel::before {filter:grayscale(1) brightness(1.4);opacity:.65}
+#contact .footer-panel {background:#020305}
+.contact-grid a,.contact-grid svg {color:#c3d1e0}
+.contact-grid a:hover {color:#fff}
+@media(max-height:630px) and (min-width:768px) {
+  #team .team-heading h2 {font-size:clamp(18px,2.1vw,28px)}
+}
+@media(max-width:820px){
+  .site-header .toplinks a {font-size:10px}
+}

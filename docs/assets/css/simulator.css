@@ -1,0 +1,101 @@
+/* Use the Research layout with a dedicated row below the rotor for the controls. */
+.home-page {background:#fff}
+.return-link {color:#086e60;font:560 clamp(14px,1.1vw,18px)/1.4 var(--sans)}
+.return-link:hover {text-decoration:underline}
+.lab-note {
+  margin:.48em 0 0;color:#48625d;font:420 clamp(13px,1.06vw,17px)/1.4 var(--sans);
+  text-wrap:pretty;
+}
+.run-wind {flex:none}
+.run-charts {grid-template-rows:repeat(2,minmax(0,1fr))}
+.wind-controls {
+  display:grid;gap:clamp(12px,1.6vw,28px);grid-template-columns:1.12fr 1fr;
+  padding:clamp(10px,1.8vh,24px) clamp(13px,1.6vw,30px) 6px;
+  position:relative;background:#f6fbfa;border-top:1px solid #ccdedb;
+  --knob:24px;
+}
+.wind-controls>div {
+  min-width:0;display:grid;grid-template-columns:auto auto;justify-content:space-between;
+  align-items:baseline;gap:0 6px;
+  font:550 clamp(13px,1.04vw,17px)/1.35 var(--sans);letter-spacing:-.02em;
+}
+.wind-controls output {color:#006859;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wind-controls input {
+  grid-column:1/-1;min-width:0;
+  --track:linear-gradient(to right,#087662 var(--fill),#d4e3e0 var(--fill));
+}
+@media(max-width:1170px) {
+  .wind-controls {grid-template-columns:1fr;gap:5px;--knob:20px}
+  .wind-controls .instrument-range {height:30px}
+}
+@media(max-height:670px) {
+  .wind-controls {padding-block:7px 3px;--knob:19px}
+  .wind-controls .instrument-range {height:25px}
+  .lab-note {margin-top:3px;font-size:12px}
+}
+/* Slider tracks and knobs from the original v1.0 studio. */
+.instrument-range {
+  --grip: radial-gradient(circle, #087260 0 3px, #055246 3px 4px, #fff 4.5px, transparent 5.5px),
+          radial-gradient(circle, transparent 59%, #8faca6 60%, white 65%, transparent 67%),
+          conic-gradient(from 27deg, #b6c4c3, #fff 15%, #cedcdb 29%, #fff 39%,
+                         #adbfbf 51%, #fdfefe 66%, #ccd7d6 80%, white 90%, #b6c4c3);
+  --lift: 0 2px 3px #19352d38, 0 5px 9px #19352d24, inset 0 1px #fff;
+  --knob-shadow: var(--lift);
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 44px;
+  margin: -1px 0 0;
+  padding: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.instrument-range:disabled { opacity: .5; cursor: default; }
+.instrument-range:enabled:hover { --knob-shadow: var(--lift), 0 0 0 5px #07956d1c; }
+.instrument-range:enabled:active {
+  --knob-shadow: 0 1px 3px #19352d33, inset 0 1px 3px #173f361c, 0 0 0 7px #07956d24;
+  --press: scale(.94);
+  cursor: grabbing;
+}
+.home-page .instrument-range:focus-visible {
+  outline: 2px solid transparent;
+  --knob-shadow: var(--lift), 0 0 0 2px var(--studio-accent, #087662), 0 0 0 6px #07956d22;
+}
+.instrument-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 4px;
+  background: var(--track);
+  box-shadow: inset 0 1px 2px #17322730, 0 1px #fff;
+}
+.instrument-range::-moz-range-track {
+  height: 6px;
+  border-radius: 4px;
+  background: var(--track);
+  box-shadow: inset 0 1px 2px #17322730, 0 1px #fff;
+}
+.instrument-range::-moz-range-progress { background: transparent; }
+.instrument-range::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--knob);
+  height: var(--knob);
+  margin-top: calc((6px - var(--knob)) / 2);
+  border-radius: 50%;
+  border: 1px solid #93aba5;
+  box-shadow: var(--knob-shadow);
+  background: var(--grip);
+  transform: var(--press, none);
+  transition: box-shadow .16s, transform .12s;
+}
+.instrument-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--knob);
+  height: var(--knob);
+  border-radius: 50%;
+  border: 1px solid #93aba5;
+  box-shadow: var(--knob-shadow);
+  background: var(--grip);
+  transform: var(--press, none);
+  transition: box-shadow .16s, transform .12s;
+}

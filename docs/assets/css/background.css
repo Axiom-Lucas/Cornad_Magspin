@@ -1,0 +1,58 @@
+/* Urban wind chapter */
+#background {
+  position:relative;isolation:isolate;overflow:hidden;min-height:var(--screen);
+  padding-block:clamp(22px,4vh,56px);box-sizing:border-box;
+  background:radial-gradient(ellipse at 10% 80%,#17254a,transparent 68%),#060815;
+  color:#fafbf8;display:grid;place-items:center;
+}
+#city-aurora {position:absolute;inset:0;z-index:-2;width:100%;height:100%;opacity:.47;pointer-events:none}
+#background::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(100deg,transparent 24%,#0305115c 57%,#030612ba);
+}
+.city-layout {
+  width:var(--content-width);max-width:1720px;display:grid;align-items:center;
+  grid-template-columns:1.14fr 1fr;gap:clamp(28px,5vw,105px);
+}
+.city-photos {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));
+  gap:clamp(5px,.52vw,10px);height:min(43vw,74vh,840px);
+}
+.city-photos figure {position:relative;margin:0;overflow:hidden;background:#141d2a}
+.city-photos img {display:block;width:100%;height:100%;object-fit:cover}
+.city-photos figure:nth-child(2) img {object-position:50% 69%}
+.city-photos figure:nth-child(3) img {object-position:50% 57%}
+.city-text {max-width:680px}
+#background-title {
+  font:420 clamp(40px,min(5.07vw,9.8vh),98px)/1 var(--serif);
+  letter-spacing:-.056em;margin:0 0 clamp(14px,2.9vh,36px);
+}
+#background-title em {color:#dbefdf;font-style:italic}
+.city-text p {
+  font:400 clamp(14px,min(1.19vw,2.24vh),22px)/1.58 var(--sans);
+  letter-spacing:-.01em;color:#d6dee6; margin:0;text-wrap:pretty;
+}
+.city-text p+p {margin-top:1.12em}
+.city-share {white-space:nowrap}
+.city-text a {
+  color:#dbefdf;text-decoration:underline;text-decoration-color:#dbefdf80;
+  text-underline-offset:.18em;text-decoration-thickness:1px;
+}
+.city-text a em {font-style:italic}
+.city-text a:is(:hover,:focus-visible) {color:white;text-decoration-color:currentColor}
+#background .city-mission {
+  margin-top:clamp(18px,3.2vh,40px);padding-top:clamp(17px,3vh,36px);
+  border-top:1px solid #dbefdf52;color:#dbefdf;text-wrap:balance;
+  font:italic 400 clamp(22px,min(2.22vw,3.85vh),43px)/1.17 var(--serif);
+  letter-spacing:-.024em;
+}
+@media(max-width:1100px) {
+  .city-layout {grid-template-columns:1fr 1fr;gap:3.5vw;width:94%}
+  .city-photos {height:min(54vw,70vh)}
+  .site-header .toplinks {gap:2.5vw}
+}
+@media(max-height:690px) {
+  .city-text p {font-size:clamp(12px,2.15vh,15px);line-height:1.43}
+  .city-text p+p {margin-top:.85em}
+  #background-title {font-size:min(4.8vw,8.4vh);margin:0 0 12px}
+}

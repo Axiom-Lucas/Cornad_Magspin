@@ -1,4 +1,4 @@
-/* MagSpin: the real CAD head with illustrative, uncalibrated operating motion. */
+/* MagSpin: CAD head with recorded simulation playback or standalone wind controls. */
 (() => {
   'use strict';
   const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -6,16 +6,17 @@
   if(!canvas||!port||!stage)return;
   const instrument=port.closest('.in-instrument')||port,motion=matchMedia('(prefers-reduced-motion: reduce)');
   const state={zoom:1,wind:false,speed:50};
+  const replay=window.MagSpinReplay;
   const windToggle=$('wind-toggle'),windSpeed=$('wind-speed');
   const windDirection=$('wind-direction'),windAmount=$('wind-amount');
   const operationStatus=$('wind-operation-state');
   const feedback=$('rotor-feedback'),response=$('rotor-response'),direction=$('rotor-direction'),torque=$('rotor-torque');
-  const cameraButtons=['left','right','near','far'];
+  const cameraButtons=['left','right','near','far'].filter(id=>$(id));
   let engine=null,mode='poster',offlinePromise;
   const scanThreshold=.32;
   let frame=0,lastTime=null,dirty=true,inView=false,scanInView=false,notice='';
   // Preloading is not visibility. The first offscreen observation must keep this pending.
-  let autoWindPending=!document.hidden&&!motion.matches;
+  let autoWindPending=!replay&&!document.hidden&&!motion.matches;
 
   // The controls can still be on screen when the canvas above them is not.
   // Wind is a user setting; inView only gates simulation and initial start.
@@ -75,6 +76,13 @@
   function hardStop(message,restPose=false){
     autoWindPending=false;state.wind=false;notice=message||'';engine?.stop(restPose);updateWindUI();invalidate();
   }
+  // The replay clock paints the model and charts in the same frame. Camera
+  // changes can still request a repaint while the recording is paused.
+  if(replay)replay.renderModel=dt=>{
+    if(!inView||!engine||document.hidden)return;
+    pauseFrames();
+    engine.step(dt);engine.draw();dirty=false;
+  };
   function tick(now){
     frame=0;
     if(document.hidden){lastTime=null;return}
@@ -83,7 +91,7 @@
     if(engine&&(dirty||moving)){engine.draw();dirty=false}
     if(moving)schedule();else lastTime=null;
   }
-  $('reset').onclick=()=>{hardStop('',true);state.zoom=1;engine?.homeAngle();invalidate()};
+  if($('reset'))$('reset').onclick=()=>{if(!replay)hardStop('',true);state.zoom=1;engine?.homeAngle();invalidate()};
   windToggle?.addEventListener('click',()=>{
     autoWindPending=false;
     if(!windAvailable())return;
@@ -127,7 +135,7 @@
   }
   function setMode(next,message){
     mode=next;port.dataset.renderer=next;instrument.dataset.renderer=next;
-    $('render-status').textContent=message;
+    if($('render-status'))$('render-status').textContent=message;
     const live=next==='webgl';cameraButtons.forEach(key=>$(key).disabled=!live);
     canvas.tabIndex=live?0:-1;canvas.setAttribute('aria-hidden',String(!live));
     $('posters').setAttribute('aria-hidden',String(live));
@@ -144,7 +152,11 @@
     });
     return offlinePromise;
   }
-  async function meshBytes(){
+  let source;
+  function meshBytes(){
+    return source ||= loadMesh();
+  }
+  async function loadMesh(){
     if(location.protocol==='file:'||window.__MAGSPIN_HEAD)return offline();
     try{const r=await fetch('./assets/model/magspin-head.glb');if(!r.ok)throw Error(String(r.status));return await r.arrayBuffer()}catch{return offline()}
   }
@@ -327,8 +339,10 @@
       };
     }
   }
+  // Both views use the same supplied GLB. Keep their cameras and lighting independent.
+  window.MagSpinHero?.(meshBytes,studioReflections);
   async function start(){
-    const T=window.MagnusThree;if(!T||!window.MagSpinAirflow||!window.MagSpinDynamics)throw Error('3D engine unavailable');
+    const T=window.MagnusThree;if(!T||!window.MagSpinAirflow||(!replay&&!window.MagSpinDynamics))throw Error('3D engine unavailable');
     const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
     renderer.setClearColor(0,0);renderer.outputColorSpace=T.SRGBColorSpace;
     renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.98;
@@ -486,7 +500,7 @@
     const headCenter=all.getCenter(new T.Vector3()),headSize=all.getSize(new T.Vector3());
     let radius=0;
     for(const part of parts)for(const x of [part.box.min.x,part.box.max.x])for(const z of [part.box.min.z,part.box.max.z])radius=Math.max(radius,Math.hypot(x-shaftCenter.x,z-shaftCenter.z));
-    const original=new T.Vector3(.857,.469,.214).normalize(),up=new T.Vector3(0,1,0);
+    const original=(replay?new T.Vector3(.214,.469,.857):new T.Vector3(.857,.469,.214)).normalize(),up=new T.Vector3(0,1,0);
     const windAxis=new T.Vector3().crossVectors(up,original).normalize();
     const lightScale=headSize.length();
     key.position.copy(headCenter).addScaledVector(original,lightScale*2.1).addScaledVector(windAxis,-lightScale*2.4).addScaledVector(up,lightScale*3.4);
@@ -516,7 +530,7 @@
       center:headCenter,axis:windAxis,radius,height:headSize.y,shaftCenter,cylinders,
       port,motion,uniforms,invalidate,visible:()=>inView&&!document.hidden&&!dead
     });
-    const dynamics=window.MagSpinDynamics.create({axis:windAxis,cylinders:spins.map(item=>({x:item.center.x-shaftCenter.x,z:item.center.z-shaftCenter.z}))});
+    const dynamics=replay?null:window.MagSpinDynamics.create({axis:windAxis,cylinders:spins.map(item=>({x:item.center.x-shaftCenter.x,z:item.center.z-shaftCenter.z}))});
     fitShadow(all);
     const dir=original.clone(),right=new T.Vector3(),vertical=new T.Vector3(),v=new T.Vector3(),center=new T.Vector3(shaftCenter.x,headCenter.y,shaftCenter.z),delta=new T.Vector3();
     let width=0,height=0,resetDirection=true,simulationActive=false,viewActive=false;
@@ -554,10 +568,32 @@
       orbit.target.copy(center);camera.position.copy(center).addScaledVector(dir,distance/state.zoom);orbit.update();
     }
     function stop(reset){
+      if(replay){wind.clear();studio?.stop();return}
       dynamics.stop(reset);simulationActive=viewActive=false;wind.clear();studio?.stop();pose();updateMotionUI(dynamics.state);
+    }
+    let cycle=-1;
+    function playRecording(dt){
+      const f=replay.frame;
+      if(cycle!==f.cycle){
+        if(cycle!==-1){wind.clear();studio?.stop()}
+        cycle=f.cycle;dt=0;
+      }
+      if(main.rotation.y!==f.phase)renderer.shadowMap.needsUpdate=true;
+      main.rotation.y=f.phase;
+      for(const spin of spins)spin.pivot.rotation.y=f.cylinders[spin.assembly-1];
+      // Recorded wind is in the World XZ plane. Only ribbon intensity uses
+      // a relative scale. Neither the pose nor the readout uses that scale.
+      const strength=Math.min(1,f.wind/5);
+      if(f.wind){
+        windAxis.set(f.x,0,f.z).normalize();
+        wind.update(dt,strength,camera);
+      }else wind.clear();
+      if(!motion.matches)studio?.step(dt,camera,f.phase,strength,dt>0,scanInView);
+      return false;
     }
     function step(dt){
       if(dead)return false;
+      if(replay)return playRecording(dt);
       if(document.hidden||motion.matches){stop(false);return false}
       const wasMoving=simulationActive||viewActive;
       simulationActive=dynamics.advance(dt,state.wind,state.speed/100);
@@ -570,7 +606,7 @@
       return simulationActive||viewActive;
     }
     orbit.addEventListener('change',invalidate);
-    const api={step,stop,motionState(){return dynamics.state},
+    const api={step,stop,motionState(){return dynamics?.state},
       pauseView(){studio?.pause()},disposeView(){studio?.dispose()},
       draw(){
         uniforms.studioZoom.value=state.zoom;
@@ -580,7 +616,8 @@
       turn(sign){delta.copy(camera.position).sub(orbit.target).applyAxisAngle(up,sign*Math.PI/9);camera.position.copy(orbit.target).add(delta);orbit.update();fit();invalidate()},
       zoom(factor){state.zoom=clamp(state.zoom*factor,.65,2.35);fit();invalidate()}};
     engine=api;cameraButtons.forEach(key=>$(key).disabled=false);
-    $('left').onclick=()=>api.turn(-1);$('right').onclick=()=>api.turn(1);$('near').onclick=()=>api.zoom(1.18);$('far').onclick=()=>api.zoom(1/1.18);
+    const actions={left:()=>api.turn(-1),right:()=>api.turn(1),near:()=>api.zoom(1.18),far:()=>api.zoom(1/1.18)};
+    cameraButtons.forEach(key=>$(key).onclick=actions[key]);
     canvas.onkeydown=event=>{
       if(event.key==='ArrowLeft')api.turn(-1);else if(event.key==='ArrowRight')api.turn(1);
       else if(['+','='].includes(event.key))api.zoom(1.18);else if(event.key==='-')api.zoom(1/1.18);else return;
@@ -592,7 +629,7 @@
   updateWindUI();
   let launched=false,observer;
   function launch(){
-    if(launched)return;launched=true;observer?.disconnect();$('render-status').textContent='Loading model…';
+    if(launched)return;launched=true;observer?.disconnect();if($('render-status'))$('render-status').textContent='Loading model…';
     start().catch(()=>{hardStop('',true);engine=null;setMode('static','Static preview · CAD render')});
   }
   if('IntersectionObserver' in window){

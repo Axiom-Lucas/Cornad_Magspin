@@ -63,6 +63,7 @@
       }
       function update(dt,signedWindNormalized,camera){
         if(disposed)return;
+        if(options.axis){axis.copy(options.axis).normalize();across.set(-axis.z,0,axis.x)}
         const wind=Number.isFinite(signedWindNormalized)?Math.max(-1,Math.min(1,signedWindNormalized)):0;
         if(!wind||!camera){
           object.visible=false;geometry.setDrawRange(0,0);return;

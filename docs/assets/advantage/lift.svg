@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 340" width="600" height="340">
+  <title>Magnus lift on a clockwise spinning cylinder</title>
+  <desc>Wind blowing to the right passes over the spinning cylinder. The lift force points upward.</desc>
+  <defs>
+    <radialGradient id="ocean" cx=".48" cy=".4" r=".68">
+      <stop stop-color="#037565"/><stop offset=".52" stop-color="#084448"/><stop offset="1" stop-color="#072b33"/>
+    </radialGradient>
+    <linearGradient id="air">
+      <stop stop-color="#bafbee" stop-opacity=".12"/><stop offset=".34" stop-color="#82f3e3"/>
+      <stop offset=".54" stop-color="#e9ffcf"/><stop offset=".8" stop-color="#78ecd7"/><stop offset="1" stop-color="#a4ffde" stop-opacity=".23"/>
+    </linearGradient>
+    <linearGradient id="metal" x2="1" y2=".75">
+      <stop stop-color="#f7ffff"/><stop offset=".25" stop-color="#85bcb8"/><stop offset=".52" stop-color="#dff5ec"/>
+      <stop offset=".82" stop-color="#658990"/><stop offset="1" stop-color="#d1ebe7"/>
+    </linearGradient>
+    <pattern id="mesh" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill="#bdffef" opacity=".35"/></pattern>
+  </defs>
+  <path fill="url(#ocean)" d="M0 0H600V340H0z"/>
+  <path fill="url(#mesh)" d="M0 0H600V340H0z"/>
+  <g fill="none" stroke="url(#air)" stroke-width="1.35">
+    <path opacity="1.00" d="M-60 201 C154 207 190 113 300 113 S450 224 660 245"/>
+    <path opacity="0.95" d="M-60 183 C154 189 190 103 300 103 S450 207 660 226"/>
+    <path opacity="0.91" d="M-60 165 C154 171 190 93 300 93 S450 190 660 207"/>
+    <path opacity="0.86" d="M-60 147 C154 153 190 83 300 83 S450 173 660 188"/>
+    <path opacity="0.81" d="M-60 129 C154 135 190 73 300 73 S450 156 660 169"/>
+    <path opacity="0.77" d="M-60 111 C154 117 190 63 300 63 S450 139 660 150"/>
+    <path opacity="0.72" d="M-60 93 C154 99 190 53 300 53 S450 122 660 131"/>
+    <path opacity="0.67" d="M-60 75 C154 81 190 43 300 43 S450 105 660 112"/>
+    <path opacity="0.62" d="M-60 57 C154 63 190 33 300 33 S450 88 660 93"/>
+    <path opacity="0.58" d="M-60 39 C154 45 190 23 300 23 S450 71 660 74"/>
+    <path opacity="0.53" d="M-60 21 C154 27 190 13 300 13 S450 54 660 55"/>
+    <path opacity="0.48" d="M-60 3 C154 9 190 3 300 3 S450 37 660 36"/>
+    <path opacity="0.44" d="M-60 -15 C154 -9 190 -7 300 -7 S450 20 660 17"/>
+    <path opacity="0.39" d="M-60 -33 C154 -27 190 -17 300 -17 S450 3 660 -2"/>
+    <path opacity="0.95" d="M-60 212 C185 214 214 261 300 261 S480 222 660 254"/>
+    <path opacity="0.86" d="M-60 230 C185 232 214 278 300 278 S480 244 660 272"/>
+    <path opacity="0.77" d="M-60 248 C185 250 214 295 300 295 S480 266 660 290"/>
+    <path opacity="0.68" d="M-60 266 C185 268 214 312 300 312 S480 288 660 308"/>
+    <path opacity="0.59" d="M-60 284 C185 286 214 329 300 329 S480 310 660 326"/>
+    <path opacity="0.50" d="M-60 302 C185 304 214 346 300 346 S480 332 660 344"/>
+    <path opacity="0.41" d="M-60 320 C185 322 214 363 300 363 S480 354 660 362"/>
+    <path opacity="0.32" d="M-60 338 C185 340 214 380 300 380 S480 376 660 380"/>
+  </g>
+  <g transform="translate(300 187)">
+    <circle r="67" fill="url(#metal)" stroke="#eff" stroke-width="2"/>
+    <circle r="58" fill="#11383c" stroke="#365c5f" stroke-width="2"/>
+    <circle r="51" fill="none" stroke="#9cd1bb" stroke-dasharray="1 4" stroke-width="4"/>
+    <circle r="12" fill="url(#metal)"/><circle r="6" fill="#20434b"/>
+    <path d="M-25 22a34 34 0 1 1 50 1" fill="none" stroke="#efffe6" stroke-width="5"/>
+    <path d="M17 31l5-22 15 12Z" fill="#efffe6"/>
+  </g>
+  <path d="M300 128V45" stroke="#cfff8c" stroke-width="6"/>
+  <path d="M300 32l-13 23h26Z" fill="#cfff8c"/>
+  <path d="M112 176h85m-14-10 15 10-15 10" fill="none" stroke="#fff" stroke-width="4"/>
+  <g font-family="Arial,sans-serif" font-size="29" font-weight="600" stroke="#0d4549" stroke-width="5" paint-order="stroke">
+    <text x="326" y="63" fill="#dcffa9">Lift</text><text x="112" y="157" fill="white">Wind</text>
+  </g>
+</svg>

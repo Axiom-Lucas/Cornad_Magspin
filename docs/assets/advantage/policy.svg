@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="340" viewBox="0 0 600 340">
+  <title>MagSpin’s trained controller</title>
+  <desc>Six inputs describe the wind and rotor motion. Eight hidden units produce one torque command per cylinder. The same policy runs for all three motors.</desc>
+  <defs>
+    <radialGradient id="sky" cx=".54" cy=".42" r=".68">
+      <stop stop-color="#0d5959"/><stop offset="1" stop-color="#072b33"/>
+    </radialGradient>
+    <pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".85" fill="#93f2db" opacity=".28"/>
+    </pattern>
+    <g id="node"><circle r="11" fill="#153e43" stroke="#77e8ce" stroke-width="2"/><circle r="6" fill="#aaf5da"/></g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H600V340H0Z"/>
+  <path fill="url(#grid)" d="M0 0H600V340H0Z"/>
+  <g stroke="#79d3c4" stroke-width="1.4" opacity=".54">
+    <path d="M162 80L300 57 M162 80L300 93 M162 80L300 129 M162 80L300 165 M162 80L300 201 M162 80L300 237 M162 80L300 273 M162 80L300 309"/>
+    <path d="M162 122L300 57 M162 122L300 93 M162 122L300 129 M162 122L300 165 M162 122L300 201 M162 122L300 237 M162 122L300 273 M162 122L300 309"/>
+    <path d="M162 164L300 57 M162 164L300 93 M162 164L300 129 M162 164L300 165 M162 164L300 201 M162 164L300 237 M162 164L300 273 M162 164L300 309"/>
+    <path d="M162 206L300 57 M162 206L300 93 M162 206L300 129 M162 206L300 165 M162 206L300 201 M162 206L300 237 M162 206L300 273 M162 206L300 309"/>
+    <path d="M162 248L300 57 M162 248L300 93 M162 248L300 129 M162 248L300 165 M162 248L300 201 M162 248L300 237 M162 248L300 273 M162 248L300 309"/>
+    <path d="M162 290L300 57 M162 290L300 93 M162 290L300 129 M162 290L300 165 M162 290L300 201 M162 290L300 237 M162 290L300 273 M162 290L300 309"/>
+  </g>
+  <path fill="none" stroke="#c1f5ab" stroke-width="2" opacity=".86" d="M300 57L436 183 M300 93L436 183 M300 129L436 183 M300 165L436 183 M300 201L436 183 M300 237L436 183 M300 273L436 183 M300 309L436 183"/>
+  <g font-family="Arial,sans-serif" font-size="27" fill="#ebfff4">
+    <text x="300" y="31" text-anchor="middle" font-weight="bold">Learned policy</text>
+    <text x="126" y="105" text-anchor="end">Airflow</text>
+    <text x="126" y="214" text-anchor="end">Spin</text><text x="126" y="297" text-anchor="end">Air speed</text>
+    <text x="466" y="191">Torque</text>
+  </g>
+  <path d="M146 68H136V133H146M146 152H136V260H146M146 278H136V302H146" fill="none" stroke="#83cebc" stroke-width="2" opacity=".7"/>
+  <use href="#node" x="162" y="80"/>
+  <use href="#node" x="162" y="122"/>
+  <use href="#node" x="162" y="164"/>
+  <use href="#node" x="162" y="206"/>
+  <use href="#node" x="162" y="248"/>
+  <use href="#node" x="162" y="290"/>
+  <use href="#node" x="300" y="57"/>
+  <use href="#node" x="300" y="93"/>
+  <use href="#node" x="300" y="129"/>
+  <use href="#node" x="300" y="165"/>
+  <use href="#node" x="300" y="201"/>
+  <use href="#node" x="300" y="237"/>
+  <use href="#node" x="300" y="273"/>
+  <use href="#node" x="300" y="309"/>
+  <circle cx="436" cy="183" r="20" stroke="#d2fda6" stroke-width="2" fill="#103439"/>
+  <circle cx="436" cy="183" r="13" fill="#d2fda6"/>
+</svg>

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <!-- Shared three-cylinder rotor, drawn in elevation. -->
+    <g id="turbine" stroke="#b5efd9" stroke-width="1.6" fill="#123533">
+      <path d="M18 54h8l-1 23h-6zM11 77h22l4 4H7z"/>
+      <rect x="16" y="10" width="12" height="38" rx="3"/>
+      <path d="m6 13 16-5 16 5v3l-16-5-16 5zm0 37 16-5 16 5v3l-16-5-16 5z"/>
+      <path d="M13 16q4 16 18 32H13q13-16 18-32Z" fill="#081716"/>
+      <rect x="1" y="13" width="9" height="40" rx="3"/>
+      <rect x="34" y="13" width="9" height="40" rx="3"/>
+      <path d="M5 17v32m33-32v32M6 13l16 4 16-4M6 53l16 4 16-4M22 15v44"/>
+      <rect x="18" y="56" width="8" height="5" rx="1"/>
+    </g>
+    <g id="display" stroke="#d9e6ed" fill="#111d25" stroke-width="1.6">
+      <rect x="0" y="0" width="54" height="34" rx="2"/>
+      <path d="M23 34v13h8V34m-16 13h24M6 7h16M6 11h10"/>
+      <path d="m6 26 9-7 7 4 8-11 7 6 10-10" stroke="#a2e5c7" fill="none"/>
+    </g>
+  </defs>
+  <symbol id="pilot" viewBox="0 0 140 90">
+    <g stroke="#8aa0b3" stroke-width="1.6" fill="none">
+      <path d="M8 81h121M16 26h20a6 6 0 1 0-6-6M6 34h39m-25 8h18a5 5 0 1 1-5 5M89 22h25a6 6 0 1 0-6-6M97 30h34"/>
+      <path d="M101 81V51h17v30m-17-21h17m-12-5h7m-7 11h3"/>
+    </g>
+    <use href="#turbine" x="45"/>
+  </symbol>
+  <symbol id="school" viewBox="0 0 140 90">
+    <g fill="none" stroke="#acbfce" stroke-width="1.6">
+      <path d="M2 81h134M49 81V46h78v35M44 46v-5l44-23 44 23v5ZM88 18V4h18l-5 5 5 5H88M62 52v22m11-22v22m30-22v22m11-22v22M83 81V61h10v20M54 75h29m10 0h30"/>
+      <circle cx="88" cy="34" r="4"/>
+    </g>
+    <use href="#turbine" x="3"/>
+  </symbol>
+  <symbol id="starter" viewBox="0 0 140 90">
+    <path d="M5 81h130M62 22h26a5 5 0 1 0-5-5M69 29h35" fill="none" stroke="#8aa0b3" stroke-width="1.6"/>
+    <use href="#turbine" x="11"/>
+    <use href="#display" x="73" y="34"/>
+  </symbol>
+  <symbol id="signature" viewBox="0 0 140 90">
+    <path d="M1 81h138M4 81V29l28-9v61M11 36h13M11 44h13m-13 8h13M11 60h13m-13 8h13M80 81V6l27 8v24m0-10 24-6v59M88 20h11m-11 7h11m-11 7h11m16-2h9m-9 6h9" stroke="#8aa0b3" stroke-width="1.6" fill="none"/>
+    <use href="#turbine" x="32"/>
+    <use href="#display" transform="translate(80 44) scale(.79)"/>
+  </symbol>
+</svg>

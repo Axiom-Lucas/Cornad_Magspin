@@ -14,12 +14,12 @@
 (function () {
   'use strict';
 
-  document.addEventListener('DOMContentLoaded', initHero);
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('#hero-canvas, #city-aurora').forEach(initAurora);
+  });
 
-  function initHero() {
-    var canvas = document.getElementById('hero-canvas');
-    if (!canvas) return;
-
+  function initAurora(canvas) {
+    var city = canvas.id === 'city-aurora';
     var gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: false });
     if (!gl) {
       // No WebGL2 — leave the section's bg-[#1C1917] as the static fallback.
@@ -278,7 +278,7 @@
 
     // === Tasteful defaults — slow, soft, just enough grain ===
     gl.uniform1f(u_seed,     23.0);
-    gl.uniform1f(u_speed,    0.32);
+    gl.uniform1f(u_speed,    city ? 0.17 : 0.32);
     gl.uniform1f(u_scale,    0.85);
     gl.uniform1f(u_turbAmp,  1.0);
     gl.uniform1f(u_turbFreq, 0.18);
@@ -288,7 +288,7 @@
     gl.uniform1f(u_exposure, 1.0);
 
     function resize() {
-      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var dpr = Math.min(window.devicePixelRatio || 1, city ? 1 : 2);
       var cssW = canvas.clientWidth || canvas.parentElement.clientWidth;
       var cssH = canvas.clientHeight || canvas.parentElement.clientHeight;
       var w = Math.max(1, Math.floor(cssW * dpr));
@@ -333,7 +333,7 @@
       new IntersectionObserver(function (entries) {
         heroVisible = entries[entries.length - 1].isIntersecting;
         syncFrames();
-      }).observe(canvas);
+      }, {rootMargin:'-86px 0px 0px'}).observe(canvas);
     }
     if (reduced) window.addEventListener('resize', syncFrames);
   }

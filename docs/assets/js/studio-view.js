@@ -12,6 +12,7 @@
     const enabled={trace:!!trace,volume:!!volume,light:true,parallax:true};
     const cleanups=[];
     const on=(el,type,fn)=>{
+      if(!el)return;
       el.addEventListener(type,fn);
       cleanups.push(()=>el.removeEventListener(type,fn));
     };
@@ -21,6 +22,7 @@
     let tiltBase=null,tilting=false,asking=false,tiltTimeout=0,requestId=0;
 
     function open(show){
+      if(!panel)return;
       panel.hidden=!show;
       toggle.setAttribute('aria-expanded',String(show));
     }
@@ -31,8 +33,9 @@
     on(toggle,'click',()=>open(panel.hidden));
     on(root,'keydown',event=>{if(event.key==='Escape'&&!panel.hidden)close()});
     on(root,'focusout',event=>{if(!root.contains(event.relatedTarget))open(false)});
-    on(document,'pointerdown',event=>{if(!panel.hidden&&!root.contains(event.target))open(false)});
+    on(document,'pointerdown',event=>{if(panel&&!panel.hidden&&!root.contains(event.target))open(false)});
     function availability(){
+      if(!root)return;
       root.hidden=motion.matches||disposed;
       if(root.hidden)open(false);
     }
@@ -89,7 +92,7 @@
     }
     const sensor=window.DeviceOrientationEvent;
     const canTilt=!!sensor&&window.isSecureContext&&matchMedia('(pointer: coarse)').matches;
-    tilt.hidden=!canTilt;
+    if(tilt)tilt.hidden=!canTilt;
     on(tilt,'click',async()=>{
       if(tilting){disableTilt();return}
       if(asking||!canTilt)return;
@@ -107,6 +110,7 @@
     });
     for(const name of Object.keys(enabled)){
       const button=get('effect-'+name);
+      if(!button)continue;
       button.hidden=!enabled[name];
       on(button,'click',()=>{
         enabled[name]=!enabled[name];

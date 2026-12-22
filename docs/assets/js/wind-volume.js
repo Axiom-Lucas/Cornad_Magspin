@@ -61,6 +61,7 @@
     }
     function update(dt,wind,camera,phase=0){
       if(disposed)return;
+      across.set(-axis.z,0,axis.x);
       if(!camera||!Number.isFinite(wind)||!wind){clear();return}
       // Signed travel follows the same world axis and speed as airflow.js.
       const elapsed=Number.isFinite(dt)?Math.max(0,Math.min(.1,dt)):0;

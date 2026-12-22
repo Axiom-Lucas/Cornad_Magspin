@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="340" viewBox="0 0 600 340">
+  <title>Net energy in twelve paired low-wind simulations</title>
+  <desc>With zero motor torque as the baseline of 1.00, rule-based control yields 1.12 and reinforcement learning yields 1.58. The mean wind speed across all trials is 2.60 metres per second.</desc>
+  <rect width="600" height="340" fill="#fff"/>
+  <g font-family="Arial,sans-serif" fill="#173735">
+    <text x="34" y="51" font-size="33" font-weight="bold">Net energy</text>
+    <text x="34" y="87" font-size="26" fill="#516865">12 trials  ·  2.6 m/s mean wind speed</text>
+    <g font-size="27" text-anchor="end">
+      <text x="208" y="149">Zero torque</text>
+      <text x="208" y="217">Rule-based</text>
+      <text x="208" y="285" font-weight="bold">RL control</text>
+    </g>
+    <path d="M230 110V316M390 110V316" stroke="#bed3cf" stroke-width="1.4" stroke-dasharray="4 4"/>
+    <rect x="230" y="120" height="42" width="160" fill="#bbcac8"/>
+    <rect x="230" y="188" height="42" width="178.42" fill="#5a908a"/>
+    <rect x="230" y="256" height="42" width="252.44" fill="#007562"/>
+    <g font-weight="bold" font-size="27">
+      <text x="402" y="149">1.00×</text>
+      <text x="421" y="217">1.12×</text>
+      <text x="495" y="285" fill="#007562">1.58×</text>
+    </g>
+  </g>
+</svg>
